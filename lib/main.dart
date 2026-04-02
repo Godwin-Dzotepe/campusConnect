@@ -10,6 +10,7 @@ import 'package:campusconnect/screens/create_group_screen.dart';
 import 'package:campusconnect/screens/chat_screen.dart';
 import 'package:campusconnect/screens/session_detail_screen.dart';
 import 'package:campusconnect/screens/group_detail_screen.dart';
+import 'package:campusconnect/screens/ai_chat_screen.dart';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -40,6 +41,7 @@ class CampusConnectApp extends StatelessWidget {
         '/groups': (context) => const GroupDetailScreen(),
         '/chat': (context) => const ChatScreen(),
         '/schedule': (context) => const SessionDetailScreen(),
+        '/ai-chat': (context) => const AIChatScreen(),
       },
     );
   }

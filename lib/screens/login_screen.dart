@@ -28,339 +28,456 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
     super.initState();
     _tabController = TabController(length: 2, vsync: this);
     _tabController.addListener(() {
-      setState(() {
-        error = '';
-      });
+      if (_tabController.indexIsChanging) {
+        setState(() {
+          error = '';
+        });
+      }
     });
   }
 
   @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Scaffold(
       body: SafeArea(
-        child: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // Top Bar
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(Icons.arrow_back),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    Expanded(
-                      child: Center(
-                        child: Text(
-                          'CampusConnect',
-                          style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 48), // Balance for back button
-                  ],
-                ),
-              ),
-
-              // Hero Image
-              Container(
-                height: 180,
-                margin: const EdgeInsets.symmetric(horizontal: 16),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(16),
-                  color: AppTheme.primary.withOpacity(0.1),
-                  image: const DecorationImage(
-                    image: NetworkImage(
-                      'https://lh3.googleusercontent.com/aida-public/AB6AXuBslj5w3sPaKG8iv0V-tYVMkF8rRmYqkQS1PptfYWMlslX6VEztMvGIgjmPsCUhVKT_a0-AdUS1IR31hZgToeAnSwSO6YseZEUb6xwNzHhQLCBDMI1wh7cp-0s6N0dv1VapY8Ujgp6TPmgowJs1Bb9K4V-cRPV6WCioBWvHmmJKPq2QtMq9eBD1nOMB6y8eAzejy3rKqUsBxL0Ykbvt47piyp-erGgLfylXz_pLn9WilVGMCSnXQJM3tWAEVuZsyoZj5xz0-lZntfk',
-                    ),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Welcome Text
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: Column(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
                 child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text(
-                      _tabController.index == 0 ? 'Welcome Back' : 'Create Account',
-                      style: Theme.of(context).textTheme.headlineMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Your gateway to the academic community',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: Colors.grey[600],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 24),
-
-              // Tabs
-              TabBar(
-                controller: _tabController,
-                indicatorColor: AppTheme.primary,
-                labelColor: AppTheme.primary,
-                unselectedLabelColor: Colors.grey,
-                indicatorWeight: 3,
-                tabs: const [
-                  Tab(text: 'Login'),
-                  Tab(text: 'Sign Up'),
-                ],
-              ),
-              
-              // Login Form Area
-              Padding(
-                padding: const EdgeInsets.all(24.0),
-                child: Form(
-                  key: _formKey,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (_tabController.index == 1) ...[
-                        // User Name
-                        const Text('User Name', style: TextStyle(fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        TextFormField(
-                          validator: (val) => val!.isEmpty ? 'Enter your name' : null,
-                          onChanged: (val) => setState(() => name = val),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.person_outline),
-                            hintText: 'John Doe',
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // School Name
-                        const Text('School Name', style: TextStyle(fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        TextFormField(
-                          validator: (val) => val!.isEmpty ? 'Enter your school' : null,
-                          onChanged: (val) => setState(() => school = val),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.apartment),
-                            hintText: 'University of Technology',
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-
-                        // Department Name
-                        const Text('Department Name', style: TextStyle(fontWeight: FontWeight.bold)),
-                        const SizedBox(height: 8),
-                        TextFormField(
-                          validator: (val) => val!.isEmpty ? 'Enter your department' : null,
-                          onChanged: (val) => setState(() => department = val),
-                          decoration: const InputDecoration(
-                            prefixIcon: Icon(Icons.science_outlined),
-                            hintText: 'Computer Science',
-                          ),
-                        ),
-                        const SizedBox(height: 16),
-                      ],
-
-                      // Email
-                      const Text('Gmail Address', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        validator: (val) => val!.isEmpty ? 'Enter an email' : null,
-                        onChanged: (val) {
-                          setState(() => email = val);
-                        },
-                        decoration: const InputDecoration(
-                          prefixIcon: Icon(Icons.email_outlined),
-                          hintText: 'student@gmail.com',
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-
-                      // Password
-                      const Text('Password', style: TextStyle(fontWeight: FontWeight.bold)),
-                      const SizedBox(height: 8),
-                      TextFormField(
-                        obscureText: _isObscure,
-                        validator: (val) => val!.length < 6 ? 'Enter a password 6+ chars long' : null,
-                        onChanged: (val) {
-                          setState(() => password = val);
-                        },
-                        decoration: InputDecoration(
-                          prefixIcon: const Icon(Icons.lock_outline),
-                          hintText: '••••••••',
-                          suffixIcon: IconButton(
-                            icon: Icon(_isObscure ? Icons.visibility_off : Icons.visibility),
-                            onPressed: () {
-                              setState(() {
-                                _isObscure = !_isObscure;
-                              });
-                            },
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-
-                      if (error.isNotEmpty)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8.0),
-                          child: Text(
-                            error,
-                            style: const TextStyle(color: Colors.red, fontSize: 14.0),
-                          ),
-                        ),
-
-                      // Remember Me & Forgot Password
-                      Row(
+                    // Top Navigation & Brand
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      child: Row(
                         mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
+                          IconButton(
+                            icon: const Icon(Icons.arrow_back_ios_new, size: 20),
+                            onPressed: () => Navigator.pop(context),
+                          ),
                           Row(
                             children: [
-                              Checkbox(value: false, onChanged: (v) {}),
-                              const Text('Remember me'),
+                              Icon(Icons.school, color: colorScheme.primary, size: 20),
+                              const SizedBox(width: 8),
+                              Text(
+                                'CampusConnect',
+                                style: textTheme.titleMedium?.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.5,
+                                ),
+                              ),
                             ],
                           ),
-                          TextButton(
-                            onPressed: () {},
-                            child: const Text('Forgot password?'),
+                          const SizedBox(width: 48), // Balance for back button
+                        ],
+                      ),
+                    ),
+
+                    // Header Section
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(24, 24, 24, 32),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            _tabController.index == 0 ? 'Welcome Back' : 'Create Account',
+                            style: textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w900,
+                              letterSpacing: -1,
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Text(
+                            'Your gateway to the academic community',
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: isDark ? AppTheme.slate400 : AppTheme.slate600,
+                            ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 24),
+                    ),
 
-                      // Sign In Button
-                      ElevatedButton(
-                        onPressed: () async {
-                          if (_formKey.currentState!.validate()) {
-                            setState(() => loading = true);
-                            dynamic result;
-                            if (_tabController.index == 0) {
-                              result = await _auth.signInWithEmailAndPassword(email, password);
-                            } else {
-                              result = await _auth.registerWithEmailAndPassword(email, password, name, school, department);
-                            }
-                            if (result == null) {
-                              setState(() {
-                                error = 'Could not process request with those credentials';
-                                loading = false;
-                              });
-                            } else {
-                              Navigator.pushNamed(context, '/dashboard');
-                            }
-                          }
-                        },
-                        style: ElevatedButton.styleFrom(
-                          padding: const EdgeInsets.symmetric(vertical: 16),
-                          backgroundColor: AppTheme.primary,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(12),
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Text(
-                              loading ? 'Processing...' : (_tabController.index == 0 ? 'Sign In' : 'Sign Up'),
-                              style: const TextStyle(fontSize: 16, color: Colors.white),
+                    // Tabs
+                    Container(
+                      margin: const EdgeInsets.symmetric(horizontal: 24),
+                      decoration: BoxDecoration(
+                        color: isDark ? AppTheme.slate900 : AppTheme.slate100,
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      child: TabBar(
+                        controller: _tabController,
+                        indicator: BoxDecoration(
+                          borderRadius: BorderRadius.circular(12),
+                          color: colorScheme.primary,
+                          boxShadow: [
+                            BoxShadow(
+                              color: colorScheme.primary.withValues(alpha: 0.3),
+                              blurRadius: 8,
+                              offset: const Offset(0, 2),
                             ),
-                            const SizedBox(width: 8),
-                            if (!loading) const Icon(Icons.login, color: Colors.white),
+                          ],
+                        ),
+                        labelColor: Colors.white,
+                        unselectedLabelColor: isDark ? AppTheme.slate400 : AppTheme.slate600,
+                        labelStyle: const TextStyle(fontWeight: FontWeight.bold),
+                        indicatorSize: TabBarIndicatorSize.tab,
+                        dividerColor: Colors.transparent,
+                        padding: const EdgeInsets.all(4),
+                        onTap: (index) {
+                          setState(() {}); // Force update for heading text
+                        },
+                        tabs: const [
+                          Tab(text: 'Log In'),
+                          Tab(text: 'Sign Up'),
+                        ],
+                      ),
+                    ),
+                    
+                    // Form Area
+                    Padding(
+                      padding: const EdgeInsets.all(24.0),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (_tabController.index == 1) ...[
+                              _buildLabel(textTheme, 'Full Name'),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                validator: (val) => val!.isEmpty ? 'Enter your name' : null,
+                                onChanged: (val) => setState(() => name = val),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(Icons.person_outline),
+                                  hintText: 'John Doe',
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+
+                              _buildLabel(textTheme, 'University'),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                validator: (val) => val!.isEmpty ? 'Enter your school' : null,
+                                onChanged: (val) => setState(() => school = val),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(Icons.apartment),
+                                  hintText: 'University of Technology',
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+
+                              _buildLabel(textTheme, 'Department'),
+                              const SizedBox(height: 8),
+                              TextFormField(
+                                validator: (val) => val!.isEmpty ? 'Enter your department' : null,
+                                onChanged: (val) => setState(() => department = val),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(Icons.science_outlined),
+                                  hintText: 'Computer Science',
+                                ),
+                              ),
+                              const SizedBox(height: 20),
+                            ],
+
+                            _buildLabel(textTheme, 'University Email'),
+                            const SizedBox(height: 8),
+                            TextFormField(
+                              validator: (val) => val!.isEmpty ? 'Enter an email' : null,
+                              onChanged: (val) => setState(() => email = val),
+                              keyboardType: TextInputType.emailAddress,
+                              decoration: const InputDecoration(
+                                prefixIcon: Icon(Icons.alternate_email),
+                                hintText: 'student@campus.edu',
+                              ),
+                            ),
+                            const SizedBox(height: 20),
+
+                            _buildLabel(textTheme, 'Password'),
+                            const SizedBox(height: 8),
+                            TextFormField(
+                              obscureText: _isObscure,
+                              validator: (val) => val!.length < 6 ? 'Enter a password 6+ chars long' : null,
+                              onChanged: (val) => setState(() => password = val),
+                              decoration: InputDecoration(
+                                prefixIcon: const Icon(Icons.lock_outline),
+                                hintText: '••••••••',
+                                suffixIcon: IconButton(
+                                  icon: Icon(_isObscure ? Icons.visibility_off : Icons.visibility),
+                                  onPressed: () => setState(() => _isObscure = !_isObscure),
+                                ),
+                              ),
+                            ),
+                            
+                            if (_tabController.index == 0)
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: _showForgotPasswordDialog,
+                                  child: const Text('Forgot password?'),
+                                ),
+                              ),
+
+                            if (error.isNotEmpty)
+                              Padding(
+                                padding: const EdgeInsets.symmetric(vertical: 16),
+                                child: Container(
+                                  padding: const EdgeInsets.all(12),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.error.withValues(alpha: 0.1),
+                                    borderRadius: BorderRadius.circular(12),
+                                    border: Border.all(color: colorScheme.error.withValues(alpha: 0.2)),
+                                  ),
+                                  child: Text(
+                                    error,
+                                    style: TextStyle(color: colorScheme.error, fontSize: 13, fontWeight: FontWeight.w600),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                              ),
+
+                            const SizedBox(height: 12),
+                            SizedBox(
+                              height: 56,
+                              child: ElevatedButton(
+                                onPressed: loading ? null : _handleAuth,
+                                style: ElevatedButton.styleFrom(
+                                  backgroundColor: colorScheme.primary,
+                                  foregroundColor: Colors.white,
+                                  elevation: 4,
+                                  shadowColor: colorScheme.primary.withValues(alpha: 0.3),
+                                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                                ),
+                                child: loading 
+                                  ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                                  : Row(
+                                      mainAxisAlignment: MainAxisAlignment.center,
+                                      children: [
+                                        Text(_tabController.index == 0 ? 'Sign In' : 'Create Account'),
+                                        const SizedBox(width: 8),
+                                        const Icon(Icons.arrow_forward, size: 18),
+                                      ],
+                                    ),
+                              ),
+                            ),
+                            const SizedBox(height: 24),
+
+                            Row(
+                              children: [
+                                const Expanded(child: Divider()),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                                  child: Text('OR CONTINUE WITH', style: textTheme.labelSmall?.copyWith(color: AppTheme.slate400)),
+                                ),
+                                const Expanded(child: Divider()),
+                              ],
+                            ),
+                            const SizedBox(height: 24),
+
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 52,
+                                    child: OutlinedButton.icon(
+                                      onPressed: _handleGoogleSignIn,
+                                      style: OutlinedButton.styleFrom(
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      ),
+                                      icon: const Icon(Icons.g_mobiledata, size: 28),
+                                      label: const Text('Google'),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 16),
+                                Expanded(
+                                  child: SizedBox(
+                                    height: 52,
+                                    child: OutlinedButton.icon(
+                                      onPressed: () {},
+                                      style: OutlinedButton.styleFrom(
+                                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                                      ),
+                                      icon: const Icon(Icons.school_outlined, size: 20),
+                                      label: const Text('EduID'),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
                           ],
                         ),
                       ),
-                      const SizedBox(height: 24),
-
-                      // Divider
-                      const Row(
-                        children: [
-                          Expanded(child: Divider()),
-                          Padding(
-                            padding: EdgeInsets.symmetric(horizontal: 16),
-                            child: Text('OR CONNECT WITH', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                          ),
-                          Expanded(child: Divider()),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-
-                      // Social Buttons
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                setState(() => loading = true);
-                                dynamic result = await _auth.signInWithGoogle();
-                                if (result == null) {
-                                  setState(() {
-                                    error = 'Google Sign In failed';
-                                    loading = false;
-                                  });
-                                } else {
-                                  Navigator.pushNamed(context, '/dashboard');
-                                }
-                              },
-                              icon: const Icon(Icons.g_mobiledata, size: 32, color: AppTheme.slate900),
-                              label: const Text('Google', style: TextStyle(color: AppTheme.slate900)),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                side: BorderSide(color: Colors.grey[300]!),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () {},
-                              icon: const Icon(Icons.account_balance, color: AppTheme.primary),
-                              label: const Text('EduID', style: TextStyle(color: AppTheme.slate900)),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                side: BorderSide(color: Colors.grey[300]!),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-
-              // Bottom CTA
-              Container(
-                color: AppTheme.primary.withOpacity(0.05),
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  children: [
-                    const Text('New to your campus digital hub?'),
-                    const SizedBox(height: 12),
-                    OutlinedButton(
-                      onPressed: () {
-                        _tabController.animateTo(1);
-                      },
-                      style: OutlinedButton.styleFrom(
-                        side: BorderSide(color: AppTheme.primary.withOpacity(0.5)),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(30),
-                        ),
-                      ),
-                      child: const Text('CREATE STUDENT ACCOUNT'),
                     ),
                   ],
                 ),
               ),
-            ],
-          ),
+            ),
+
+            // Registration CTA (Matching Snippet)
+            if (_tabController.index == 0)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 32),
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.05),
+                  border: Border(
+                    top: BorderSide(color: colorScheme.primary.withValues(alpha: 0.1)),
+                  ),
+                ),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      'New to your campus digital hub',
+                      style: textTheme.bodySmall?.copyWith(
+                        color: isDark ? AppTheme.slate400 : AppTheme.slate600,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      height: 48,
+                      child: OutlinedButton(
+                        onPressed: () => _tabController.animateTo(1),
+                        style: OutlinedButton.styleFrom(
+                          side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.3), width: 2),
+                          foregroundColor: colorScheme.primary,
+                          shape: const StadiumBorder(),
+                          padding: const EdgeInsets.symmetric(horizontal: 32),
+                          textStyle: const TextStyle(
+                            fontWeight: FontWeight.w900,
+                            letterSpacing: 1.2,
+                            fontSize: 12,
+                          ),
+                        ),
+                        child: const Text('CREATE STUDENT ACCOUNT'),
+                      ),
+                    ),
+                    const SizedBox(height: 24),
+                    RichText(
+                      textAlign: TextAlign.center,
+                      text: TextSpan(
+                        style: textTheme.bodySmall?.copyWith(color: AppTheme.slate400, fontSize: 10),
+                        children: [
+                          const TextSpan(text: 'By joining, you agree to our '),
+                          TextSpan(
+                            text: 'Academic Integrity Policy',
+                            style: TextStyle(color: colorScheme.primary, decoration: TextDecoration.underline),
+                          ),
+                          const TextSpan(text: ' and '),
+                          TextSpan(
+                            text: 'Terms of Service',
+                            style: TextStyle(color: colorScheme.primary, decoration: TextDecoration.underline),
+                          ),
+                          const TextSpan(text: '.'),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+          ],
         ),
       ),
     );
   }
+
+  Widget _buildLabel(TextTheme textTheme, String label) {
+    return Text(
+      label,
+      style: textTheme.labelLarge?.copyWith(
+        fontWeight: FontWeight.bold,
+        color: AppTheme.slate500,
+      ),
+    );
+  }
+
+  Future<void> _handleAuth() async {
+    if (_formKey.currentState!.validate()) {
+      setState(() => loading = true);
+      dynamic result;
+      if (_tabController.index == 0) {
+        result = await _auth.signInWithEmailAndPassword(email, password);
+      } else {
+        result = await _auth.registerWithEmailAndPassword(email, password, name, school, department);
+      }
+      
+      if (result == null) {
+        if (!mounted) return;
+        setState(() {
+          error = 'Authentication failed. Please check your credentials.';
+          loading = false;
+        });
+      } else {
+        if (!mounted) return;
+        Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+      }
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    setState(() => loading = true);
+    dynamic result = await _auth.signInWithGoogle();
+    if (result == null) {
+      if (!mounted) return;
+      setState(() {
+        error = 'Google Sign In failed. Please try again.';
+        loading = false;
+      });
+    } else {
+      if (!mounted) return;
+      Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+    }
+  }
+
+  void _showForgotPasswordDialog() {
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Reset Password'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('Enter your university email to receive a reset link.'),
+            const SizedBox(height: 16),
+            TextFormField(
+              decoration: const InputDecoration(
+                hintText: 'student@campus.edu',
+                prefixIcon: Icon(Icons.email_outlined),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(context);
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('If the email exists, a reset link has been sent.')),
+              );
+            },
+            child: const Text('Send Reset Link'),
+          ),
+        ],
+      ),
+    );
+  }
 }
+

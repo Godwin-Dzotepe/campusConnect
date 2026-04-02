@@ -184,7 +184,11 @@ class SessionDetailScreen extends StatelessWidget {
                   children: [
                     const Text('Invited Participants', style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600)),
                     TextButton.icon(
-                      onPressed: () {},
+                      onPressed: () {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Add guests feature coming soon!')),
+                        );
+                      },
                       icon: const Icon(Icons.add_circle_outline, size: 16),
                       label: const Text('Add Guests'),
                     ),
@@ -243,7 +247,12 @@ class SessionDetailScreen extends StatelessWidget {
                 border: Border(top: BorderSide(color: AppTheme.slate200)),
               ),
               child: ElevatedButton(
-                onPressed: () {},
+                onPressed: () {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Study session created successfully!')),
+                  );
+                  Navigator.pop(context);
+                },
                 child: const Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -280,7 +289,7 @@ class SessionDetailScreen extends StatelessWidget {
         Text(label, style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600)),
         const SizedBox(height: 6),
         DropdownButtonFormField<String>(
-          value: value,
+          initialValue: value,
           items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
           onChanged: (v) {},
         ),

@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:campusconnect/services/database_service.dart';
+import 'package:flutter/foundation.dart';
 
 class AuthService {
   final FirebaseAuth _auth = FirebaseAuth.instance;
@@ -12,18 +13,28 @@ class AuthService {
   }
 
   // Sign in with email and password
-  Future signInWithEmailAndPassword(String email, String password) async {
+  Future<User?> signInWithEmailAndPassword(String email, String password) async {
     try {
       UserCredential result = await _auth.signInWithEmailAndPassword(email: email, password: password);
+      
+      // Ensure user document exists
+      if (result.user != null) {
+        await DatabaseService(uid: result.user!.uid).createUserIfNotExists(
+          result.user!.displayName ?? 'Student',
+          result.user!.email ?? email,
+        );
+      }
+      
+      debugPrint('AuthService: Sign in successful for ${result.user?.email}');
       return result.user;
     } catch (error) {
-      print(error.toString());
+      debugPrint('AuthService: Sign in error: $error');
       return null;
     }
   }
 
   // Register with email and password + extra fields
-  Future registerWithEmailAndPassword(String email, String password, String name, String school, String department) async {
+  Future<User?> registerWithEmailAndPassword(String email, String password, String name, String school, String department) async {
     try {
       UserCredential result = await _auth.createUserWithEmailAndPassword(email: email, password: password);
       User? user = result.user;
@@ -31,21 +42,25 @@ class AuthService {
       // Create a new document for the user with the uid
       if (user != null) {
         await DatabaseService(uid: user.uid).updateUserData(name, school, department, email);
+        debugPrint('AuthService: User registered and document created for ${user.email}');
       }
       
       return user;
     } catch (error) {
-      print(error.toString());
+      debugPrint('AuthService: Registration error: $error');
       return null;
     }
   }
 
   // Sign in with Google
-  Future signInWithGoogle() async {
+  Future<User?> signInWithGoogle() async {
     try {
       // Trigger the authentication flow
       final GoogleSignInAccount? googleUser = await _googleSignIn.signIn();
-      if (googleUser == null) return null;
+      if (googleUser == null) {
+        debugPrint('AuthService: Google sign in cancelled');
+        return null;
+      }
 
       // Obtain the auth details from the request
       final GoogleSignInAuthentication googleAuth = await googleUser.authentication;
@@ -60,24 +75,30 @@ class AuthService {
       UserCredential result = await _auth.signInWithCredential(credential);
       User? user = result.user;
 
-      // Note: For Google sign in, we might want to check if the user already has a profile 
-      // in Firestore. If not, we might need a separate step to collect school/department info.
+      if (user != null) {
+        // Use createUserIfNotExists to handle both new and existing users
+        await DatabaseService(uid: user.uid).createUserIfNotExists(
+          user.displayName ?? 'Student',
+          user.email ?? '',
+        );
+        debugPrint('AuthService: Google sign in successful for ${user.email}');
+      }
       
       return user;
     } catch (error) {
-      print(error.toString());
+      debugPrint('AuthService: Google sign in error: $error');
       return null;
     }
   }
 
   // Sign out
-  Future signOut() async {
+  Future<void> signOut() async {
     try {
       await _googleSignIn.signOut();
-      return await _auth.signOut();
+      await _auth.signOut();
+      debugPrint('AuthService: Sign out successful');
     } catch (error) {
-      print(error.toString());
-      return null;
+      debugPrint('AuthService: Sign out error: $error');
     }
   }
 }

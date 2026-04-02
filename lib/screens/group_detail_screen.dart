@@ -1,3 +1,4 @@
+import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:campusconnect/theme.dart';
 
@@ -14,185 +15,220 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> with SingleTicker
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 3, vsync: this);
+    _tabController = TabController(length: 3, vsync: this, initialIndex: 1);
+  }
+
+  @override
+  void dispose() {
+    _tabController.dispose();
+    super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final textTheme = theme.textTheme;
+    final isDark = theme.brightness == Brightness.dark;
+
     return Scaffold(
+      extendBody: true,
       floatingActionButton: Column(
         mainAxisAlignment: MainAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           FloatingActionButton.extended(
             heroTag: 'resource',
             onPressed: () {},
-            label: const Text('Add Resource', style: TextStyle(color: AppTheme.slate900)),
-            icon: const Icon(Icons.add, color: AppTheme.slate900),
-            backgroundColor: Colors.white,
+            label: Text('Add Resource', style: TextStyle(color: isDark ? Colors.white : AppTheme.slate700, fontWeight: FontWeight.bold, fontSize: 13)),
+            icon: Icon(Icons.add, color: isDark ? Colors.white : AppTheme.slate700),
+            backgroundColor: isDark ? AppTheme.slate900 : Colors.white,
+            elevation: 4,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30), side: BorderSide(color: colorScheme.primary.withValues(alpha: 0.1))),
           ),
-          const SizedBox(height: 16),
+          const SizedBox(height: 12),
           FloatingActionButton.extended(
             heroTag: 'call',
             onPressed: () {},
-            label: const Text('Start a Call'),
+            label: const Text('Start a Call', style: TextStyle(fontWeight: FontWeight.bold)),
             icon: const Icon(Icons.video_call),
-            backgroundColor: AppTheme.primary,
+            backgroundColor: colorScheme.primary,
+            elevation: 8,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(30)),
           ),
+          const SizedBox(height: 80), // Space for bottom nav
         ],
       ),
       body: NestedScrollView(
         headerSliverBuilder: (context, innerBoxIsScrolled) {
           return [
             SliverAppBar(
-              title: const Text('CS101: Data Structures'),
+              pinned: true,
+              floating: true,
+              backgroundColor: theme.scaffoldBackgroundColor.withValues(alpha: 0.8),
+              elevation: 0,
+              flexibleSpace: ClipRect(
+                child: BackdropFilter(
+                  filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                  child: Container(color: Colors.transparent),
+                ),
+              ),
+              leading: IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: () => Navigator.pop(context),
+              ),
+              centerTitle: true,
+              title: Text('CS101: Data Structures', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold)),
               actions: [
                 IconButton(icon: const Icon(Icons.search), onPressed: () {}),
                 IconButton(icon: const Icon(Icons.more_vert), onPressed: () {}),
               ],
-              pinned: true,
-              forceElevated: innerBoxIsScrolled,
+              bottom: PreferredSize(
+                preferredSize: const Size.fromHeight(1),
+                child: Container(color: colorScheme.primary.withValues(alpha: 0.1), height: 1),
+              ),
             ),
             SliverToBoxAdapter(
-              child: Padding(
-                padding: const EdgeInsets.all(16.0),
-                child: Row(
-                  children: [
-                    Container(
-                      width: 80,
-                      height: 80,
-                      decoration: BoxDecoration(
-                        color: AppTheme.primary.withOpacity(0.1),
-                        borderRadius: BorderRadius.circular(12),
-                        image: const DecorationImage(
-                          image: NetworkImage('https://lh3.googleusercontent.com/aida-public/AB6AXuDffDZA6AdVLODhPVhkVEtHnXufgJWTGdsuOisBF1Ei61DxnxomNGm9nbTj9KAB9dDCIeHwYdGj3GugsQGjbsZzcrtTLEy-Zs51-awRLt5v6NcX0jpUVzuNNUjuYtlHXznyYlBJtfFHXg-o4YzyMEV6CgIiMDvQ3ivp2NXFvevzSKnEdHWGGO51Xd0kEeyLB-w5T5cYpw3sDesLoJNhxCiYyWYcGyZo1x6KtSlp5YlIZ3LlgHgTv1kQeHE8m4XZYCtVnNz7tT_UM7c'),
-                          fit: BoxFit.cover,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          const Text(
-                            'CS101: Data Structures',
-                            style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
-                          ),
-                          const Text(
-                            "Professor Smith's Study Group",
-                            style: TextStyle(color: Colors.grey),
-                          ),
-                          const SizedBox(height: 8),
-                          Row(
-                            children: [
-                              SizedBox(
-                                width: 70,
-                                height: 24,
-                                child: Stack(
-                                  children: [
-                                    _buildMemberAvatar('https://lh3.googleusercontent.com/aida-public/AB6AXuCzsCAGm7CfeFpLxPiMw-IWlYEZ5ZoHaw6MG4sQ3vqHVxmp7FfXzHTUgL9mtAyeb1RbvfAEq_Tgzr-KSlvb34onW-9bXSMgUMJXyXGuMPtNUnDMABVUqQ-_guZRpeRXZWebzY5eplMTZH-dpeYbcM0PSZQ089gfpsN3OTIcntVzLWu6GONmGxDQWZhTIoT1rx0FILEKWuJP23Bp9ACTaeJwU-5iNl_aTOZVDCh6cs2C4bjWGCtGAxpix_-AHEKwKhbpioYqeKKsdAM', 0),
-                                    _buildMemberAvatar('https://lh3.googleusercontent.com/aida-public/AB6AXuC1Tt1MOLeZKBr5T8BmRHgCUE_Q_5qtCUeB8pbZBCjfFumU-ad-Qdl7Ywwt4quirl46WLaZNTHkw-Cakv6lRplUbac-87fA63HFF58IOmvNjXZoIJNbmmlEkb0mrPuEsBi7GchBnEPFzKrcvOuFDrYka3L0Hgk2ZDBtuoN-37QVnca9o-y_OgOD4PKuXQFPiVMEz6Q1ir0XHke-iM2flYPVHXpYyO4o-dlMIddVfvw0SUBIALrO-NEIl6DJutZi4uFFJTIJA9-nL0g', 15),
-                                    _buildMemberAvatar('https://lh3.googleusercontent.com/aida-public/AB6AXuCbVOaVI5lHIBosfE5udXce1SM1nSOx0rwTyYbv1yN0-yX0Bi21TVTMinkXitWLx89bfetiNoeybRzOurYb_Bi9slBFMCzA94nuJxcix1U8l-YE7GqeMENojRHDtcW6ohTAV0S9twCNMvShj-eO9tMTReuj3brnNadNzqM7e7HGXs-aYSBKfLdYqhRpn0cSlz3t4DWMWNIJ5GIXvS2Bli6ZiQkpA-KjK0YXnygJ09XmiF_sgGEHT7KnkWoj9GNC0hcLCOPJXHDZ67k', 30),
-                                  ],
-                                ),
-                              ),
-                              const Text(
-                                '156 Members • Active now',
-                                style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: AppTheme.primary),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              child: _buildGroupHeader(isDark, colorScheme, textTheme),
             ),
             SliverPersistentHeader(
+              pinned: true,
               delegate: _SliverAppBarDelegate(
-                TabBar(
-                  controller: _tabController,
-                  indicatorColor: AppTheme.primary,
-                  labelColor: AppTheme.primary,
-                  unselectedLabelColor: Colors.grey,
-                  tabs: const [
-                    Tab(text: 'Chat'),
-                    Tab(text: 'Resources'),
-                    Tab(text: 'Sessions'),
-                  ],
+                Container(
+                  color: theme.scaffoldBackgroundColor,
+                  child: TabBar(
+                    controller: _tabController,
+                    indicatorColor: colorScheme.primary,
+                    indicatorWeight: 3,
+                    labelColor: colorScheme.primary,
+                    unselectedLabelColor: AppTheme.slate500,
+                    labelStyle: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    tabs: const [
+                      Tab(text: 'Chat'),
+                      Tab(text: 'Resources'),
+                      Tab(text: 'Sessions'),
+                    ],
+                  ),
                 ),
               ),
-              pinned: true,
             ),
           ];
         },
         body: TabBarView(
           controller: _tabController,
           children: [
-            const Center(child: Text('Chat View Placeholder')), // Re-use ChatScreen logic here in real app
-            _buildResourcesTab(),
-            const Center(child: Text('Sessions View Placeholder')),
+            const Center(child: Text('Chat View')),
+            _buildResourcesTab(isDark, colorScheme, textTheme),
+            const Center(child: Text('Sessions View')),
           ],
         ),
+      ),
+      bottomNavigationBar: _buildBottomNav(isDark, colorScheme),
+    );
+  }
+
+  Widget _buildGroupHeader(bool isDark, ColorScheme colorScheme, TextTheme textTheme) {
+    return Container(
+      margin: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: isDark ? AppTheme.slate900.withValues(alpha: 0.5) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.05)),
+        boxShadow: [
+          BoxShadow(color: Colors.black.withValues(alpha: 0.02), blurRadius: 10, offset: const Offset(0, 4)),
+        ],
+      ),
+      child: Row(
+        children: [
+          Container(
+            height: 80,
+            width: 80,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              image: const DecorationImage(
+                image: NetworkImage('https://images.unsplash.com/photo-1517694712202-14dd9538aa97?auto=format&fit=crop&q=80&w=200'),
+                fit: BoxFit.cover,
+              ),
+            ),
+          ),
+          const SizedBox(width: 20),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('CS101: Data Structures', style: textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w900, fontSize: 22, letterSpacing: -0.5)),
+                Text("Professor Smith's Study Group", style: TextStyle(color: AppTheme.slate500, fontSize: 14, fontWeight: FontWeight.w500)),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    _buildAvatarStack(),
+                    const SizedBox(width: 8),
+                    Text('156 MEMBERS • ACTIVE NOW', style: TextStyle(color: colorScheme.primary, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1)),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildMemberAvatar(String url, double left) {
+  Widget _buildAvatarStack() {
+    return SizedBox(
+      width: 50,
+      height: 24,
+      child: Stack(
+        children: [
+          _buildStackedAvatar('https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=100', 0),
+          _buildStackedAvatar('https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=100', 14),
+          _buildStackedAvatar('https://images.unsplash.com/photo-1438761681033-6461ffad8d80?auto=format&fit=crop&q=80&w=100', 28),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildStackedAvatar(String url, double left) {
     return Positioned(
       left: left,
-      child: CircleAvatar(
-        radius: 12,
-        backgroundImage: NetworkImage(url),
+      child: Container(
+        padding: const EdgeInsets.all(1.5),
+        decoration: const BoxDecoration(color: Colors.white, shape: BoxShape.circle),
+        child: CircleAvatar(radius: 10, backgroundImage: NetworkImage(url)),
       ),
     );
   }
 
-  Widget _buildResourcesTab() {
+  Widget _buildResourcesTab(bool isDark, ColorScheme colorScheme, TextTheme textTheme) {
     return ListView(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(20),
       children: [
-        const Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text('Shared Resources', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Text('View All', style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold)),
-          ],
-        ),
+        _buildSectionHeader('Shared Resources', 'View All', textTheme),
         const SizedBox(height: 16),
-        _buildResourceItem(Icons.picture_as_pdf, Colors.red, 'Week 4: Binary Trees.pdf', '2.4 MB • Uploaded by Alex J.', Icons.download),
-        _buildResourceItem(Icons.link, Colors.blue, 'GeeksForGeeks - AVL Rotations', 'External Link • Shared by Maria K.', Icons.open_in_new),
-        _buildResourceItem(Icons.description, Colors.green, 'Final Exam Study Guide.docx', '1.1 MB • Uploaded by Sarah L.', Icons.download),
+        _buildResourceCard('Week 4: Binary Trees.pdf', '2.4 MB • Uploaded by Alex J.', Icons.picture_as_pdf, Colors.red, isDark, colorScheme),
+        _buildResourceCard('GeeksForGeeks - AVL Rotations', 'External Link • Shared by Maria K.', Icons.link, Colors.blue, isDark, colorScheme, isLink: true),
+        _buildResourceCard('Final Exam Study Guide.docx', '1.1 MB • Uploaded by Sarah L.', Icons.description, Colors.green, isDark, colorScheme),
         
-        const SizedBox(height: 24),
-        
+        const SizedBox(height: 32),
         Row(
           mainAxisAlignment: MainAxisAlignment.spaceBetween,
           children: [
-            const Text('Active Members', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
-            Row(
-              children: [
-                Container(
-                  width: 8, height: 8,
-                  decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle),
-                ),
-                const SizedBox(width: 4),
-                const Text('12 Online', style: TextStyle(color: Colors.green, fontWeight: FontWeight.bold, fontSize: 12)),
-              ],
-            ),
+            Text('Active Members', style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
+            _buildOnlineIndicator(),
           ],
         ),
         const SizedBox(height: 16),
         SizedBox(
-          height: 100,
+          height: 90,
           child: ListView(
             scrollDirection: Axis.horizontal,
             children: [
-              _buildActiveMember('Alex J.', 'https://lh3.googleusercontent.com/aida-public/AB6AXuCTzVCLshcndlbCbd95sAUBIMsxxnU5c09e9WTgAQJKsN1MBvFxl6NN6O3M9vkvZ38qg6qOxJN6CDnkM9bN5k7NzezU9Kxy-PEdsK7Y6RFBhRJov7ZOzfjmdsh4PmEjFlpaNUiJg48xLr831x0DQ2Bk9wxEtmlTILwcc3jw_BJCYv1AvoX6v6v8Yy6OwKHmm_aKj72QfFBayxxcmch1QyeoVUyvLis0z68hm5mcRqsqxoxyE28xgS5MfxPK4jNM1khlvch4_hgb1VY'),
-              _buildActiveMember('Sarah L.', 'https://lh3.googleusercontent.com/aida-public/AB6AXuCMjHvzkwwz1XA_AGObb-TDFEZpN2GbYFOFQML3ZLHqkay-Ud11NBF97VKetVxm7nom1LcSuxDIzqebRZOWZ9stgoZHQAbWywqeOr6qGcLCJST4qSjDbe_w4BGM-wI9sxYxLrzUpxTpfWltf8ryFcVXWGsFcmKcdsNs3IwnS-6Sa3IHGCuu23bEKUO1F7mufn0adXGXO3QshU2DG7WP71x02d0K2JtEBRPc7UQDJezF-Eo_5yxxew8HudixxQhwoGdBDxVtGeYXJrQ'),
-              _buildActiveMember('Mike T.', 'https://lh3.googleusercontent.com/aida-public/AB6AXuD97pEDNp-Vtna7Ae-1J4vgOdsc_SA0ZJm9EB4tg4yi43ov-QKovylIbC0P1CANqmI2-4lRscyqB6GcPf6Qi52UaQzGpLT5yT8du4VGogbbflv59ubIGxR21RXvsiclloYvZGo1PgAAfTD0SEzubZnlUtqY31wRh6zOTklRnLKLS47O0bW-CUm2MKFf2EM0ykucIn_8Sg-xv4slsfBZA9gspifT1R4CDhyQ2MdSHViDuaL9bV_kOwbxnbTppHLPcAkOHWMhemPANWw'),
-              _buildActiveMember('Jordan B.', 'https://lh3.googleusercontent.com/aida-public/AB6AXuDAPTG_aCJTySi4jbEVqu3AzpTayKW_Eucv-wfYKOSlop79pEPv8m1Lc6oD608nNGItfa5Xoh1Zqicog8GEc-N2z_XoXIJohFqcUvN52cNv9xZs96vG7S28NGvuvq2c_h2f9kXvp8xnZt9gAyIrNO0oWmR1jAGfAciKDep4kLpR5DJkXC7q8ouae26HXzEzpfdz7lCWjt1iGqObx-HQQmO7F-lJwTFcTtk4gRtXRYD3MtS4GED64xpAAHUqqV01qzn8NvY1NO_RdDE'),
+              _buildMemberItem('Alex J.', 'https://images.unsplash.com/photo-1539571696357-5a69c17a67c6?auto=format&fit=crop&q=80&w=100', true, colorScheme),
+              _buildMemberItem('Sarah L.', 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=100', true, colorScheme),
+              _buildMemberItem('Mike T.', 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=100', true, colorScheme),
+              _buildMemberItem('Jordan B.', 'https://images.unsplash.com/photo-1524504388940-b1c1722653e1?auto=format&fit=crop&q=80&w=100', true, colorScheme),
+              _buildMemberItem('Chris P.', 'https://images.unsplash.com/photo-1500648767791-00dcc994a43e?auto=format&fit=crop&q=80&w=100', false, colorScheme),
             ],
           ),
         ),
@@ -200,92 +236,139 @@ class _GroupDetailScreenState extends State<GroupDetailScreen> with SingleTicker
     );
   }
 
-  Widget _buildResourceItem(IconData icon, Color color, String title, String subtitle, IconData actionIcon) {
+  Widget _buildSectionHeader(String title, String action, TextTheme textTheme) {
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+      children: [
+        Text(title, style: textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w900)),
+        Text(action, style: const TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold, fontSize: 13)),
+      ],
+    );
+  }
+
+  Widget _buildResourceCard(String title, String info, IconData icon, Color iconColor, bool isDark, ColorScheme colorScheme, {bool isLink = false}) {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppTheme.slate200),
+        color: isDark ? AppTheme.slate900.withValues(alpha: 0.4) : Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: colorScheme.primary.withValues(alpha: 0.05)),
       ),
       child: Row(
         children: [
           Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: color.withOpacity(0.1),
-              borderRadius: BorderRadius.circular(8),
-            ),
-            child: Icon(icon, color: color),
+            height: 44,
+            width: 44,
+            decoration: BoxDecoration(color: iconColor.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(12)),
+            child: Icon(icon, color: iconColor, size: 22),
           ),
-          const SizedBox(width: 12),
+          const SizedBox(width: 16),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
-                Text(subtitle, style: const TextStyle(fontSize: 10, color: Colors.grey)),
+                Text(title, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                const SizedBox(height: 2),
+                Text(info, style: TextStyle(color: AppTheme.slate500, fontSize: 11)),
               ],
             ),
           ),
           Container(
-            padding: const EdgeInsets.all(8),
-            decoration: BoxDecoration(
-              color: AppTheme.primary.withOpacity(0.05),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(actionIcon, color: AppTheme.primary, size: 20),
+            height: 36,
+            width: 36,
+            decoration: BoxDecoration(color: colorScheme.primary.withValues(alpha: 0.05), shape: BoxShape.circle),
+            child: Icon(isLink ? Icons.open_in_new : Icons.download, color: colorScheme.primary, size: 18),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildActiveMember(String name, String url) {
-    return Padding(
-      padding: const EdgeInsets.only(right: 16),
-      child: Column(
+  Widget _buildOnlineIndicator() {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(color: Colors.green.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(20)),
+      child: const Row(
         children: [
-          Container(
-            padding: const EdgeInsets.all(2),
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              border: Border.all(color: AppTheme.primary, width: 2),
-            ),
-            child: CircleAvatar(
-              radius: 24,
-              backgroundImage: NetworkImage(url),
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(name, style: const TextStyle(fontSize: 12)),
+          Icon(Icons.circle, size: 8, color: Colors.green),
+          SizedBox(width: 6),
+          Text('12 ONLINE', style: TextStyle(color: Colors.green, fontWeight: FontWeight.w900, fontSize: 10)),
         ],
       ),
+    );
+  }
+
+  Widget _buildMemberItem(String name, String url, bool isOnline, ColorScheme colorScheme) {
+    return Padding(
+      padding: const EdgeInsets.only(right: 20),
+      child: Column(
+        children: [
+          Opacity(
+            opacity: isOnline ? 1.0 : 0.5,
+            child: Container(
+              padding: const EdgeInsets.all(2),
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                border: Border.all(color: isOnline ? colorScheme.primary : AppTheme.slate300, width: 2),
+              ),
+              child: CircleAvatar(radius: 24, backgroundImage: NetworkImage(url)),
+            ),
+          ),
+          const SizedBox(height: 6),
+          Text(name, style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: isOnline ? AppTheme.slate900 : AppTheme.slate400)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBottomNav(bool isDark, ColorScheme colorScheme) {
+    return Container(
+      height: 80,
+      decoration: BoxDecoration(
+        color: (isDark ? AppTheme.slate950 : Colors.white).withValues(alpha: 0.95),
+        border: Border(top: BorderSide(color: colorScheme.primary.withValues(alpha: 0.1))),
+      ),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceAround,
+        children: [
+          _buildNavItem(Icons.home_outlined, 'HOME'),
+          _buildNavItem(Icons.groups, 'GROUPS', isActive: true, colorScheme: colorScheme),
+          _buildNavItem(Icons.library_books_outlined, 'LIBRARY'),
+          _buildNavItem(Icons.person_outline, 'PROFILE'),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildNavItem(IconData icon, String label, {bool isActive = false, ColorScheme? colorScheme}) {
+    final color = isActive ? colorScheme!.primary : AppTheme.slate400;
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        Icon(icon, color: color, size: 26),
+        const SizedBox(height: 4),
+        Text(label, style: TextStyle(color: color, fontSize: 10, fontWeight: FontWeight.w900, letterSpacing: 1)),
+      ],
     );
   }
 }
 
 class _SliverAppBarDelegate extends SliverPersistentHeaderDelegate {
-  final TabBar _tabBar;
-
-  _SliverAppBarDelegate(this._tabBar);
+  final Widget child;
+  _SliverAppBarDelegate(this.child);
 
   @override
-  double get minExtent => _tabBar.preferredSize.height + 16;
+  double get minExtent => 50;
   @override
-  double get maxExtent => _tabBar.preferredSize.height + 16;
+  double get maxExtent => 50;
 
   @override
   Widget build(BuildContext context, double shrinkOffset, bool overlapsContent) {
-    return Container(
-      color: Theme.of(context).scaffoldBackgroundColor,
-      child: _tabBar,
-    );
+    return child;
   }
 
   @override
-  bool shouldRebuild(_SliverAppBarDelegate oldDelegate) {
-    return false;
-  }
+  bool shouldRebuild(_SliverAppBarDelegate oldDelegate) => false;
 }
+
