@@ -49,23 +49,27 @@ class DefaultFirebaseOptions {
     messagingSenderId: '254986384951',
     projectId: 'appconn-fe65d',
     authDomain: 'appconn-fe65d.firebaseapp.com',
+    databaseURL: 'https://appconn-fe65d-default-rtdb.firebaseio.com',
     storageBucket: 'appconn-fe65d.firebasestorage.app',
   );
 
   static const FirebaseOptions android = FirebaseOptions(
-    apiKey: 'AIzaSyBsWHA8827s9TY42Fg2yGQwOeymSk7Q3Jw',
-    appId: '1:254986384951:android:3c05198e5473489835ccc0', // Placeholder
+    apiKey: 'AIzaSyA4rsLteRjGq3ShBAwXMHg1T9rTPUnEMIA',
+    appId: '1:254986384951:android:5742cfce436e774b96b1b2',
     messagingSenderId: '254986384951',
     projectId: 'appconn-fe65d',
+    databaseURL: 'https://appconn-fe65d-default-rtdb.firebaseio.com',
     storageBucket: 'appconn-fe65d.firebasestorage.app',
   );
 
   static const FirebaseOptions ios = FirebaseOptions(
-    apiKey: 'AIzaSyBsWHA8827s9TY42Fg2yGQwOeymSk7Q3Jw',
-    appId: '1:254986384951:ios:cd76598e5473489835ccc0', // Placeholder
+    apiKey: 'AIzaSyCsZXg253wTXwC5GSJj5eJCuQT1Auy1_yY',
+    appId: '1:254986384951:ios:1819defd01ca684f96b1b2',
     messagingSenderId: '254986384951',
     projectId: 'appconn-fe65d',
+    databaseURL: 'https://appconn-fe65d-default-rtdb.firebaseio.com',
     storageBucket: 'appconn-fe65d.firebasestorage.app',
+    iosClientId: '254986384951-0716buem8qr7ia21l1df0bnb1831r533.apps.googleusercontent.com',
     iosBundleId: 'com.example.campusconnect',
   );
 

@@ -1,0 +1,40 @@
+{
+  "project_info": {
+    "project_number": "254986384951",
+    "firebase_url": "https://appconn-fe65d-default-rtdb.firebaseio.com",
+    "project_id": "appconn-fe65d",
+    "storage_bucket": "appconn-fe65d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:254986384951:android:5742cfce436e774b96b1b2",
+        "android_client_info": {
+          "package_name": "com.example.campusconnect"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "254986384951-g0ippmuq91kc3gakpuj36bambf60ihp7.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyA4rsLteRjGq3ShBAwXMHg1T9rTPUnEMIA"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "254986384951-g0ippmuq91kc3gakpuj36bambf60ihp7.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
