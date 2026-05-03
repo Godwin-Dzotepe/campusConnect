@@ -1,343 +1,297 @@
-import 'package:flutter/material.dart';
+import 'package:campusconnect/services/database_service.dart';
+import 'package:campusconnect/services/notification_service.dart';
 import 'package:campusconnect/theme.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/material.dart';
 
-class SessionDetailScreen extends StatelessWidget {
+class SessionDetailScreen extends StatefulWidget {
   const SessionDetailScreen({super.key});
 
   @override
+  State<SessionDetailScreen> createState() => _SessionDetailScreenState();
+}
+
+class _SessionDetailScreenState extends State<SessionDetailScreen> {
+  final _titleController = TextEditingController();
+  final _locationController = TextEditingController();
+  final _meetingLinkController = TextEditingController();
+
+  final List<String> _groupOptions = const [
+    'Advanced Algorithms Team',
+    'Intro to Psychology Study Hub',
+    'Calculus II Survivors',
+    'Create New Group...',
+  ];
+
+  String _selectedGroup = 'Advanced Algorithms Team';
+  DateTime _selectedDateTime = DateTime.now().add(const Duration(hours: 1));
+  bool _isVideoCall = false;
+  bool _isSaving = false;
+
+  @override
+  void dispose() {
+    _titleController.dispose();
+    _locationController.dispose();
+    _meetingLinkController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _pickDateTime() async {
+    final now = DateTime.now();
+    final pickedDate = await showDatePicker(
+      context: context,
+      initialDate: _selectedDateTime,
+      firstDate: now,
+      lastDate: DateTime(now.year + 2),
+    );
+    if (pickedDate == null || !mounted) return;
+
+    final pickedTime = await showTimePicker(
+      context: context,
+      initialTime: TimeOfDay.fromDateTime(_selectedDateTime),
+    );
+    if (pickedTime == null) return;
+
+    setState(() {
+      _selectedDateTime = DateTime(
+        pickedDate.year,
+        pickedDate.month,
+        pickedDate.day,
+        pickedTime.hour,
+        pickedTime.minute,
+      );
+    });
+  }
+
+  String _monthAbbr(int month) {
+    const months = <String>[
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'May',
+      'Jun',
+      'Jul',
+      'Aug',
+      'Sep',
+      'Oct',
+      'Nov',
+      'Dec',
+    ];
+    return months[month - 1];
+  }
+
+  Future<void> _createSession() async {
+    final user = FirebaseAuth.instance.currentUser;
+    final title = _titleController.text.trim();
+    final location = _locationController.text.trim();
+    final meetingLink = _meetingLinkController.text.trim();
+
+    if (title.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a session title.')),
+      );
+      return;
+    }
+    if (!_isVideoCall && location.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter a location for an in-person session.')),
+      );
+      return;
+    }
+    if (_isVideoCall && meetingLink.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please add a meeting link for a virtual session.')),
+      );
+      return;
+    }
+    if (user == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('You need to be logged in to create a session.')),
+      );
+      return;
+    }
+
+    setState(() => _isSaving = true);
+    try {
+      final month = _monthAbbr(_selectedDateTime.month);
+      final day = _selectedDateTime.day.toString().padLeft(2, '0');
+      final time = MaterialLocalizations.of(context).formatTimeOfDay(
+        TimeOfDay.fromDateTime(_selectedDateTime),
+        alwaysUse24HourFormat: false,
+      );
+      final finalLocation = _isVideoCall ? 'Virtual' : location;
+
+      await DatabaseService(uid: user.uid).addSession(
+        title,
+        month,
+        day,
+        time,
+        finalLocation,
+        _isVideoCall,
+        meetingUrl: _isVideoCall ? meetingLink : null,
+      );
+
+      // Schedule a 15-minute heads-up notification if session is in the future
+      final reminderTime = _selectedDateTime.subtract(const Duration(minutes: 15));
+      if (reminderTime.isAfter(DateTime.now())) {
+        await NotificationService.instance.scheduleSessionReminder(
+          id: (title.hashCode ^ _selectedDateTime.millisecondsSinceEpoch).abs() % 0x7FFFFFFF,
+          title: 'Session Starting Soon',
+          body: '"$title" starts in 15 minutes at $finalLocation',
+          scheduledAt: reminderTime,
+        );
+      }
+
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Study session created successfully.')),
+      );
+      Navigator.pop(context);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to create session: $e')),
+      );
+    } finally {
+      if (mounted) setState(() => _isSaving = false);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final dateText =
+        '${_monthAbbr(_selectedDateTime.month)} ${_selectedDateTime.day}, ${_selectedDateTime.year}';
+    final timeText = MaterialLocalizations.of(context).formatTimeOfDay(
+      TimeOfDay.fromDateTime(_selectedDateTime),
+      alwaysUse24HourFormat: false,
+    );
+
     return Scaffold(
       appBar: AppBar(
         title: const Text('Create Study Session'),
-        leading: IconButton(
-          icon: const Icon(Icons.arrow_back),
-          onPressed: () => Navigator.pop(context),
-        ),
       ),
-      body: Stack(
-        children: [
-          SingleChildScrollView(
-            padding: const EdgeInsets.only(left: 16, right: 16, top: 16, bottom: 100),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+      body: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 120),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Session Title',
+              style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600),
+            ),
+            const SizedBox(height: 6),
+            TextFormField(
+              controller: _titleController,
+              decoration: const InputDecoration(hintText: 'e.g., CS101 Final Review'),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Study Group',
+              style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600),
+            ),
+            const SizedBox(height: 6),
+            DropdownButtonFormField<String>(
+              initialValue: _selectedGroup,
+              items: _groupOptions
+                  .map((item) => DropdownMenuItem<String>(value: item, child: Text(item)))
+                  .toList(),
+              onChanged: (value) {
+                if (value == null) return;
+                setState(() => _selectedGroup = value);
+              },
+            ),
+            const SizedBox(height: 16),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: AppTheme.backgroundLight,
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: AppTheme.slate200),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    'Date & Time',
+                    style: TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                  const SizedBox(height: 8),
+                  Text('$dateText at $timeText'),
+                  const SizedBox(height: 10),
+                  OutlinedButton.icon(
+                    onPressed: _pickDateTime,
+                    icon: const Icon(Icons.calendar_today),
+                    label: const Text('Pick Date & Time'),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            const Text(
+              'Location Type',
+              style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600),
+            ),
+            const SizedBox(height: 8),
+            Row(
               children: [
-                // Session Details
-                _buildTextField(label: 'Session Title', hint: 'e.g., CS101 Final Review'),
-                const SizedBox(height: 16),
-                _buildDropdown(label: 'Study Group', value: 'Advanced Algorithms Team', items: ['Advanced Algorithms Team', 'Intro to Psychology Study Hub', 'Calculus II Survivors', 'Create New Group...']),
-                const SizedBox(height: 24),
-
-                // Date & Time Picker
-                Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: AppTheme.backgroundLight,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: AppTheme.slate200),
-                  ),
-                  child: Column(
-                    children: [
-                      const Row(
-                        children: [
-                          Icon(Icons.calendar_month, color: AppTheme.primary),
-                          SizedBox(width: 8),
-                          Text('Select Date & Time', style: TextStyle(fontWeight: FontWeight.bold)),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      // Simple Calendar
-                      Container(
-                        padding: const EdgeInsets.all(16),
-                        decoration: BoxDecoration(
-                          color: Colors.white,
-                          borderRadius: BorderRadius.circular(12),
-                          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 2)],
-                        ),
-                        child: Column(
-                          children: [
-                            const Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Icon(Icons.chevron_left),
-                                Text('October 2023', style: TextStyle(fontWeight: FontWeight.bold)),
-                                Icon(Icons.chevron_right),
-                              ],
-                            ),
-                            const SizedBox(height: 16),
-                            const Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text('S', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                Text('M', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                Text('T', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                Text('W', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                Text('T', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                Text('F', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                                Text('S', style: TextStyle(color: Colors.grey, fontSize: 12)),
-                              ],
-                            ),
-                            const SizedBox(height: 8),
-                            // Hardcoded Calendar Grid Row
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                const Text('24', style: TextStyle(color: Colors.grey)), // Prev month
-                                const Text('25', style: TextStyle(color: Colors.grey)), 
-                                const Text('26', style: TextStyle(color: Colors.grey)), 
-                                const Text('27', style: TextStyle(color: Colors.grey)), 
-                                TextButton(onPressed: () {}, child: const Text('1')),
-                                TextButton(onPressed: () {}, child: const Text('2')),
-                                TextButton(onPressed: () {}, child: const Text('3')),
-                              ],
-                            ),
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Container(
-                                  width: 32, height: 32,
-                                  decoration: BoxDecoration(color: AppTheme.primary, borderRadius: BorderRadius.circular(8)),
-                                  child: const Center(child: Text('5', style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold))),
-                                ), // Selected
-                                TextButton(onPressed: () {}, child: const Text('6')),
-                                TextButton(onPressed: () {}, child: const Text('7')),
-                                TextButton(onPressed: () {}, child: const Text('8')),
-                                TextButton(onPressed: () {}, child: const Text('9')),
-                                const Text('10', style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold)), // Today/Highlight
-                                TextButton(onPressed: () {}, child: const Text('11')),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      // Time Scroller Mockup
-                      Row(
-                        children: [
-                          _buildTimeScroller('Hour', '11'),
-                          const SizedBox(width: 8),
-                          _buildTimeScroller('Minute', '15'),
-                          const SizedBox(width: 8),
-                          _buildTimeScroller('AM/PM', 'PM'),
-                        ],
-                      ),
-                    ],
-                  ),
+                ChoiceChip(
+                  label: const Text('Physical'),
+                  avatar: const Icon(Icons.location_on_outlined, size: 18),
+                  selected: !_isVideoCall,
+                  onSelected: (_) => setState(() => _isVideoCall = false),
                 ),
-                const SizedBox(height: 24),
-
-                // Location Picker
-                const Text('Location Type', style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600)),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(
-                          color: AppTheme.primary.withOpacity(0.05),
-                          border: Border.all(color: AppTheme.primary, width: 2),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.location_on, color: AppTheme.primary),
-                            SizedBox(width: 8),
-                            Text('Physical', style: TextStyle(color: AppTheme.primary, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        decoration: BoxDecoration(
-                          color: AppTheme.backgroundLight,
-                          border: Border.all(color: AppTheme.slate200),
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: const Row(
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          children: [
-                            Icon(Icons.videocam, color: Colors.grey),
-                            SizedBox(width: 8),
-                            Text('Virtual', style: TextStyle(color: Colors.grey, fontWeight: FontWeight.bold)),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                TextFormField(
-                  decoration: const InputDecoration(
-                    prefixIcon: Icon(Icons.apartment),
-                    hintText: 'Library Floor 2, Room 204',
-                  ),
-                ),
-                const SizedBox(height: 24),
-
-                // Invited Participants
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text('Invited Participants', style: TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600)),
-                    TextButton.icon(
-                      onPressed: () {
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Add guests feature coming soon!')),
-                        );
-                      },
-                      icon: const Icon(Icons.add_circle_outline, size: 16),
-                      label: const Text('Add Guests'),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 8),
-                SizedBox(
-                  height: 48,
-                  child: Stack(
-                    children: [
-                      _buildAvatar('https://lh3.googleusercontent.com/aida-public/AB6AXuDIOODye7TE2ul-WldYUuOs_OEqmS-Iu9hWPmAILDzs10SOVX-c5h1MfeA0MWCg5vFo6LH5Zpdn-Yew1PFKge_8hgsa_JYGguc2XnE-lf1zSWIKzCMxPrz6jDV-oJjmNdHToXVmhp1wlbjy1F3BzegeOtFSIqkutPf3O_4gUmagRt7JsuzoQpcb1E3Ln4ec6A5x-ZJV1bJbO6ddN75pTDFayd5s3jZj9bGGFgmYK5ZoA370_ZbNPXvVx_ctwiHJyOvnFL5kj2_pVgI', 0),
-                      _buildAvatar('https://lh3.googleusercontent.com/aida-public/AB6AXuDrUaaMCUddJTY8D6WYe4qDSGvbkUD5Nbbk_PWX1fqh_PqUS4a8_fAMEM-TWD451eISuyx0J4AYGx_YfMENPR1mi1T5TwHXzmRZLtgB-zRPLqgeCOfouq0Ex02WYKF6CxWniJzMynbRWvnzrtJ4wE2XsExistEtJXfRA_ETk-duXGLsYgVnvCOBlM8eqluyxKGleOYhf9M5wYZPQXW-rWmPfsQObezIjl7d6Kg7svCtlqjAWqkh0vHwYPJwwHBLee-0cGmeh4IgUvM', 30),
-                      _buildAvatar('https://lh3.googleusercontent.com/aida-public/AB6AXuDQg6dHhM6yNFizScAeL4doWyLKkncfD0aGxOjtt_RGvCMCE0JB5YfdYm-lYzDpK-Lh7C6NlWNVaVDJkKQFtRsAcBidkAjKVj6U78QQjyGbQmkEycO8hiML744p0Ldpmoc0xXpRnEpP2UCaFEl8PVv4EOubCaBZt3b-9rD08I24hXyW1w6_-IMwR0Mmsjq5erujqc6Cydzv7wtDv_hpJ4qOqdnIzhashltHE8OuTPDlWrPeyPgwbz55xOl71jUJ4GBVH6gH8ENm7bU', 60),
-                      Positioned(
-                        left: 90,
-                        child: Container(
-                          width: 40, height: 40,
-                          decoration: BoxDecoration(
-                            color: AppTheme.backgroundLight,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2),
-                          ),
-                          child: const Center(child: Text('+8', style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold))),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: AppTheme.primary.withOpacity(0.05),
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: AppTheme.primary.withOpacity(0.1)),
-                  ),
-                  child: const Row(
-                    children: [
-                      Icon(Icons.info_outline, color: AppTheme.primary, size: 16),
-                      SizedBox(width: 8),
-                      Text('Invited members will receive a notification to RSVP.', style: TextStyle(fontSize: 12, color: Colors.grey)),
-                    ],
-                  ),
+                const SizedBox(width: 10),
+                ChoiceChip(
+                  label: const Text('Virtual'),
+                  avatar: const Icon(Icons.videocam_outlined, size: 18),
+                  selected: _isVideoCall,
+                  onSelected: (_) => setState(() => _isVideoCall = true),
                 ),
               ],
             ),
-          ),
-          
-          // Bottom Bar
-          Positioned(
-            left: 0, right: 0, bottom: 0,
-            child: Container(
-              padding: const EdgeInsets.all(16),
-              decoration: const BoxDecoration(
-                color: Colors.white,
-                border: Border(top: BorderSide(color: AppTheme.slate200)),
-              ),
-              child: ElevatedButton(
-                onPressed: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Study session created successfully!')),
-                  );
-                  Navigator.pop(context);
-                },
-                child: const Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Icon(Icons.send),
-                    SizedBox(width: 8),
-                    Text('Create Study Session'),
-                  ],
+            const SizedBox(height: 12),
+            if (_isVideoCall)
+              TextFormField(
+                controller: _meetingLinkController,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.link_rounded),
+                  hintText: 'e.g. https://meet.google.com/abc-defg-hij',
+                  labelText: 'Meeting Link',
+                ),
+              )
+            else
+              TextFormField(
+                controller: _locationController,
+                decoration: const InputDecoration(
+                  prefixIcon: Icon(Icons.apartment),
+                  hintText: 'Library Floor 2, Room 204',
+                  labelText: 'Location',
                 ),
               ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildTextField({required String label, required String hint}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600)),
-        const SizedBox(height: 6),
-        TextFormField(
-          decoration: InputDecoration(hintText: hint),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildDropdown({required String label, required String value, required List<String> items}) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(label, style: const TextStyle(fontWeight: FontWeight.w600, color: AppTheme.slate600)),
-        const SizedBox(height: 6),
-        DropdownButtonFormField<String>(
-          initialValue: value,
-          items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
-          onChanged: (v) {},
-        ),
-      ],
-    );
-  }
-
-  Widget _buildTimeScroller(String label, String value) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          boxShadow: const [BoxShadow(color: Colors.black12, blurRadius: 2)],
-        ),
-        child: Column(
-          children: [
-            Text(label, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.bold, color: Colors.grey)),
-            const SizedBox(height: 8),
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              decoration: BoxDecoration(
-                color: AppTheme.primary.withOpacity(0.1),
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Center(
-                child: Text(value, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.bold, color: AppTheme.primary)),
-              ),
-            ),
           ],
         ),
       ),
-    );
-  }
-
-  Widget _buildAvatar(String url, double left) {
-    return Positioned(
-      left: left,
-      child: Container(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(color: Colors.white, width: 2),
-        ),
-        child: CircleAvatar(
-          backgroundImage: NetworkImage(url),
-          radius: 18,
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          child: SizedBox(
+            height: 52,
+            child: ElevatedButton.icon(
+              onPressed: _isSaving ? null : _createSession,
+              icon: _isSaving
+                  ? const SizedBox(
+                      height: 18,
+                      width: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                    )
+                  : const Icon(Icons.send),
+              label: Text(_isSaving ? 'Creating...' : 'Create Study Session'),
+            ),
+          ),
         ),
       ),
     );

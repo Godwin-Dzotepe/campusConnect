@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
@@ -9,7 +8,14 @@ import 'package:campusconnect/theme.dart';
 import 'package:campusconnect/services/database_service.dart';
 
 class ProfileScreen extends StatefulWidget {
-  const ProfileScreen({super.key});
+  const ProfileScreen({
+    super.key,
+    required this.currentThemeMode,
+    required this.onThemeModeChanged,
+  });
+
+  final ThemeMode currentThemeMode;
+  final ValueChanged<ThemeMode> onThemeModeChanged;
 
   @override
   State<ProfileScreen> createState() => _ProfileScreenState();
@@ -23,14 +29,20 @@ class _ProfileScreenState extends State<ProfileScreen> {
   final TextEditingController _schoolController = TextEditingController();
   final TextEditingController _departmentController = TextEditingController();
   final TextEditingController _interestsController = TextEditingController();
+  final TextEditingController _bioController = TextEditingController();
+  final TextEditingController _skillsController = TextEditingController();
+  final TextEditingController _lookingForController = TextEditingController();
   
   String? profileImageUrl;
   String? year;
+  int _profileImageVersion = 0;
   
   bool _isLoading = true;
   bool _isSaving = false;
-  File? _imageFile;
+  Uint8List? _imageBytes;
   final ImagePicker _picker = ImagePicker();
+  bool _notificationsEnabled = true;
+  bool _profileVisible = true;
 
   final List<String> _yearOptions = ['Freshman', 'Sophomore', 'Junior', 'Senior'];
 
@@ -46,6 +58,9 @@ class _ProfileScreenState extends State<ProfileScreen> {
     _schoolController.dispose();
     _departmentController.dispose();
     _interestsController.dispose();
+    _bioController.dispose();
+    _skillsController.dispose();
+    _lookingForController.dispose();
     super.dispose();
   }
 
@@ -78,7 +93,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
           _schoolController.text = data['school'] ?? '';
           _departmentController.text = data['department'] ?? '';
           _interestsController.text = data['interests'] ?? '';
+          _bioController.text = data['bio'] ?? '';
+          _skillsController.text = data['skills'] ?? '';
+          _lookingForController.text = data['lookingFor'] ?? '';
           profileImageUrl = data['profileImageUrl'];
+          _profileImageVersion = DateTime.now().millisecondsSinceEpoch;
           
           String? storedYear = data['year'];
           if (storedYear != null && _yearOptions.contains(storedYear)) {
@@ -112,10 +131,16 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
   Future<void> _pickImage() async {
     try {
-      final pickedFile = await _picker.pickImage(source: ImageSource.gallery);
+      final pickedFile = await _picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 800,
+        maxHeight: 800,
+        imageQuality: 80,
+      );
       if (pickedFile != null) {
+        final bytes = await pickedFile.readAsBytes();
         setState(() {
-          _imageFile = File(pickedFile.path);
+          _imageBytes = bytes;
         });
       }
     } catch (e) {
@@ -124,36 +149,77 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }
 
   Future<String?> _uploadImage() async {
-    if (_imageFile == null) return profileImageUrl;
+    if (_imageBytes == null) {
+      debugPrint('ProfileScreen: No new image to upload, returning current URL');
+      return profileImageUrl;
+    }
     
     try {
+      debugPrint('ProfileScreen: Starting image upload...');
+      final now = DateTime.now().millisecondsSinceEpoch;
       final ref = FirebaseStorage.instance
           .ref()
           .child('user_profiles')
-          .child('${user!.uid}.jpg');
+          .child(user!.uid)
+          .child('profile_$now.jpg');
       
-      await ref.putFile(_imageFile!);
-      return await ref.getDownloadURL();
+      final metadata = SettableMetadata(
+        contentType: 'image/jpeg',
+        customMetadata: {'userId': user!.uid},
+      );
+
+      // Add a timeout to the upload task
+      final uploadTask = ref.putData(_imageBytes!, metadata);
+      final TaskSnapshot snapshot = await uploadTask.timeout(
+        const Duration(seconds: 30),
+        onTimeout: () {
+          debugPrint('ProfileScreen: Upload timed out after 30 seconds');
+          throw Exception('Image upload timed out. Please check your connection.');
+        },
+      );
+      
+      debugPrint('ProfileScreen: Image uploaded, state: ${snapshot.state}');
+      
+      final downloadUrl = await snapshot.ref.getDownloadURL();
+      debugPrint('ProfileScreen: Got download URL: $downloadUrl');
+      return downloadUrl;
     } catch (e) {
-      return profileImageUrl;
+      debugPrint('ProfileScreen: Error uploading image: $e');
+      rethrow;
     }
   }
 
   Future<void> _saveProfile() async {
-    if (!_formKey.currentState!.validate()) return;
+    if (!_formKey.currentState!.validate()) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please complete the required fields first.')),
+      );
+      return;
+    }
+
     if (user == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Error: Not logged in')),
       );
       return;
     }
-    
+
     setState(() => _isSaving = true);
-    
+
     try {
-      String? imageUrl = await _uploadImage();
-      
-      // Use DatabaseService for consistent data handling
+      String? imageUrl = profileImageUrl;
+      bool imageUploadFailed = false;
+
+      // Save text/profile changes even if image upload fails.
+      if (_imageBytes != null) {
+        try {
+          imageUrl = await _uploadImage();
+        } catch (e) {
+          imageUploadFailed = true;
+          debugPrint('ProfileScreen: Image upload failed, continuing save: $e');
+        }
+      }
+
       await DatabaseService(uid: user!.uid).updateUserProfile(
         name: _nameController.text.trim(),
         school: _schoolController.text.trim(),
@@ -162,34 +228,58 @@ class _ProfileScreenState extends State<ProfileScreen> {
         profileImageUrl: imageUrl,
         year: year,
         interests: _interestsController.text.trim(),
+        bio: _bioController.text.trim(),
+        skills: _skillsController.text.trim(),
+        lookingFor: _lookingForController.text.trim(),
       );
-      
+
+      if (!mounted) return;
       setState(() {
         _isSaving = false;
         profileImageUrl = imageUrl;
-        _imageFile = null;
+        _imageBytes = null;
+        _profileImageVersion = DateTime.now().millisecondsSinceEpoch;
       });
-      
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Profile saved successfully!'),
-            backgroundColor: Colors.green,
-          ),
-        );
-      }
+
+      await _showProfileSavedDialog(imageUploadFailed: imageUploadFailed);
     } catch (e) {
-      debugPrint('Profile save error: $e');
+      if (!mounted) return;
       setState(() => _isSaving = false);
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Error saving profile: ${e.toString()}'),
-            backgroundColor: Colors.red,
-          ),
-        );
-      }
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Error saving profile: ${e.toString().replaceAll('Exception: ', '')}'),
+          backgroundColor: Colors.red,
+        ),
+      );
     }
+  }
+
+  Future<void> _showProfileSavedDialog({required bool imageUploadFailed}) async {
+    if (!mounted) return;
+    await showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+        title: const Row(
+          children: [
+            Icon(Icons.check_circle_rounded, color: Colors.green),
+            SizedBox(width: 10),
+            Text('Profile Saved'),
+          ],
+        ),
+        content: Text(
+          imageUploadFailed
+              ? 'Your profile details were saved, but image upload failed. Please try the image again.'
+              : 'Your profile changes were saved successfully.',
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('OK'),
+          ),
+        ],
+      ),
+    );
   }
 
   @override
@@ -253,7 +343,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const SizedBox(width: 8),
                             IconButton(
                               icon: const Icon(Icons.settings_outlined, size: 22),
-                              onPressed: () {},
+                              onPressed: _openProfileSettings,
                             ),
                           ],
                         ),
@@ -277,14 +367,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                               decoration: BoxDecoration(
                                 shape: BoxShape.circle,
                                 border: Border.all(color: colorScheme.primary.withValues(alpha: 0.2), width: 4),
-                                image: _imageFile != null
-                                  ? DecorationImage(image: FileImage(_imageFile!), fit: BoxFit.cover)
+                                image: _imageBytes != null
+                                  ? DecorationImage(image: MemoryImage(_imageBytes!), fit: BoxFit.cover)
                                   : (profileImageUrl != null && profileImageUrl!.isNotEmpty
-                                    ? DecorationImage(image: NetworkImage(profileImageUrl!), fit: BoxFit.cover)
+                                    ? DecorationImage(image: NetworkImage(_buildVersionedImageUrl(profileImageUrl!)), fit: BoxFit.cover)
                                     : null),
                                 color: isDark ? AppTheme.slate900 : AppTheme.slate100,
                               ),
-                              child: _imageFile == null && (profileImageUrl == null || profileImageUrl!.isEmpty)
+                              child: _imageBytes == null && (profileImageUrl == null || profileImageUrl!.isEmpty)
                                 ? Icon(Icons.person_rounded, size: 60, color: AppTheme.slate400.withValues(alpha: 0.5))
                                 : null,
                             ),
@@ -383,10 +473,31 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ),
                           const SizedBox(height: 16),
                           _buildModernField(
-                            label: 'Interests & Skills',
+                            label: 'Bio',
+                            controller: _bioController,
+                            icon: Icons.person_search_outlined,
+                            maxLines: 3,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildModernField(
+                            label: 'Skills (e.g., Coding, Design)',
+                            controller: _skillsController,
+                            icon: Icons.build_circle_outlined,
+                            maxLines: 2,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildModernField(
+                            label: 'Interests',
                             controller: _interestsController,
                             icon: Icons.lightbulb_outline_rounded,
-                            maxLines: 3,
+                            maxLines: 2,
+                          ),
+                          const SizedBox(height: 16),
+                          _buildModernField(
+                            label: 'Looking For (e.g., Study Partner)',
+                            controller: _lookingForController,
+                            icon: Icons.search_rounded,
+                            maxLines: 2,
                           ),
                           
                           const SizedBox(height: 32),
@@ -397,14 +508,40 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             icon: Icons.notifications_none_rounded,
                             title: 'Push Notifications',
                             subtitle: 'Important deadlines & updates',
-                            value: true,
+                            value: _notificationsEnabled,
+                            onChanged: (value) => setState(() => _notificationsEnabled = value),
                           ),
                           _buildSettingToggle(
                             textTheme,
                             icon: Icons.visibility_outlined,
                             title: 'Profile Visibility',
                             subtitle: 'Allow peers to find you',
-                            value: true,
+                            value: _profileVisible,
+                            onChanged: (value) => setState(() => _profileVisible = value),
+                          ),
+                          _buildSettingToggle(
+                            textTheme,
+                            icon: Icons.dark_mode_outlined,
+                            title: 'Dark Mode',
+                            subtitle: 'Switch between dark and white mode',
+                            value: widget.currentThemeMode == ThemeMode.dark,
+                            onChanged: (value) => widget.onThemeModeChanged(
+                              value ? ThemeMode.dark : ThemeMode.light,
+                            ),
+                          ),
+                          _buildActionTile(
+                            textTheme: textTheme,
+                            icon: Icons.privacy_tip_outlined,
+                            title: 'Privacy Policy',
+                            subtitle: 'Read how your data is used',
+                            onTap: () => Navigator.pushNamed(context, '/privacy'),
+                          ),
+                          _buildActionTile(
+                            textTheme: textTheme,
+                            icon: Icons.gavel_outlined,
+                            title: 'Terms of Service',
+                            subtitle: 'Read app rules and guidelines',
+                            onTap: () => Navigator.pushNamed(context, '/terms'),
                           ),
                           
                           const SizedBox(height: 32),
@@ -414,7 +551,8 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             child: TextButton.icon(
                               onPressed: () async {
                                 await FirebaseAuth.instance.signOut();
-                                if (mounted) Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
+                                if (!context.mounted) return;
+                                Navigator.pushNamedAndRemoveUntil(context, '/login', (route) => false);
                               },
                               style: TextButton.styleFrom(
                                 foregroundColor: AppTheme.error,
@@ -466,7 +604,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     child: Row(
                       children: [
                         _buildNavItem(context, Icons.home_rounded, 'Home', false, () => Navigator.pushNamed(context, '/dashboard')),
-                        _buildNavItem(context, Icons.search_rounded, 'Search', false, () {}),
+                        _buildNavItem(context, Icons.search_rounded, 'Search', false, () => Navigator.pushNamed(context, '/search')),
                         _buildNavItem(context, Icons.calendar_today_rounded, 'Schedule', false, () => Navigator.pushNamed(context, '/schedule')),
                         _buildNavItem(context, Icons.person_rounded, 'Profile', true, () {}),
                       ],
@@ -534,7 +672,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
   }) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     return DropdownButtonFormField<String>(
-      value: value,
+      initialValue: value,
       items: items.map((e) => DropdownMenuItem(value: e, child: Text(e))).toList(),
       onChanged: onChanged,
       style: TextStyle(
@@ -558,6 +696,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     required String title,
     required String subtitle,
     required bool value,
+    required ValueChanged<bool> onChanged,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     return Padding(
@@ -584,11 +723,91 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           Switch.adaptive(
             value: value,
-            onChanged: (v) {},
-            activeColor: colorScheme.primary,
+            onChanged: onChanged,
+            activeTrackColor: colorScheme.primary,
           ),
         ],
       ),
+    );
+  }
+
+  Widget _buildActionTile({
+    required TextTheme textTheme,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 6),
+          child: Row(
+            children: [
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: colorScheme.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(icon, color: colorScheme.primary, size: 22),
+              ),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(title, style: textTheme.titleSmall?.copyWith(fontWeight: FontWeight.bold)),
+                    Text(subtitle, style: textTheme.bodySmall?.copyWith(color: AppTheme.slate400)),
+                  ],
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, color: colorScheme.primary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _openProfileSettings() {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(22)),
+      ),
+      builder: (context) {
+        return SafeArea(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  leading: const Icon(Icons.privacy_tip_outlined),
+                  title: const Text('Privacy Policy'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.pushNamed(this.context, '/privacy');
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.gavel_outlined),
+                  title: const Text('Terms of Service'),
+                  onTap: () {
+                    Navigator.pop(context);
+                    Navigator.pushNamed(this.context, '/terms');
+                  },
+                ),
+              ],
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -619,6 +838,11 @@ class _ProfileScreenState extends State<ProfileScreen> {
         ),
       ),
     );
+  }
+
+  String _buildVersionedImageUrl(String url) {
+    final separator = url.contains('?') ? '&' : '?';
+    return '$url${separator}v=$_profileImageVersion';
   }
 }
 

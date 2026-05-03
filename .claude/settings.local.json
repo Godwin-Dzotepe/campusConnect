@@ -1,0 +1,20 @@
+{
+  "permissions": {
+    "allow": [
+      "Bash(Get-ChildItem -Path \"c:\\\\xampp\\\\htdocs\\\\campusconnect\" -Recurse -Directory)",
+      "Bash(Select-Object -ExpandProperty FullName)",
+      "Bash(grep -E \"\\\\.dart$\")",
+      "Bash(grep -n \"async {$\" \"c:\\\\xampp\\\\htdocs\\\\campusconnect\\\\lib\\\\services\\\\database_service.dart\")",
+      "Bash(npm --version)",
+      "Bash(npm install *)",
+      "Bash(Get-Content \"C:\\\\Users\\\\KOBBY\\\\AppData\\\\Local\\\\Temp\\\\claude\\\\c--xampp-htdocs-campusconnect\\\\58f02932-b887-4d3b-943b-ac94ed36e92e\\\\tasks\\\\b3oy1t59s.output\" -Wait -Tail 20)",
+      "Bash(Start-Sleep -Seconds 5)",
+      "PowerShell(firebase --version 2>&1)",
+      "PowerShell(firebase --version)",
+      "PowerShell(cmd /c \"firebase --version\")",
+      "PowerShell(cmd /c \"firebase projects:list\" 2>&1)",
+      "Bash(Get-ChildItem -Path \"c:\\\\xampp\\\\htdocs\\\\campusconnect\\\\lib\" -Recurse -File -Name)",
+      "Bash(Sort-Object)"
+    ]
+  }
+}

@@ -1,5 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:campusconnect/theme.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:campusconnect/services/database_service.dart';
+import 'package:campusconnect/screens/chat_screen.dart';
 
 class CreateGroupScreen extends StatefulWidget {
   const CreateGroupScreen({super.key});
@@ -10,6 +14,7 @@ class CreateGroupScreen extends StatefulWidget {
 
 class _CreateGroupScreenState extends State<CreateGroupScreen> {
   String _privacy = 'public';
+  bool _isCreating = false;
   final _nameController = TextEditingController();
   final _codeController = TextEditingController();
   final _topicController = TextEditingController();
@@ -157,10 +162,7 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                   width: double.infinity,
                   height: 60,
                   child: ElevatedButton(
-                    onPressed: () {
-                      // Handle creation logic
-                      Navigator.pop(context);
-                    },
+                    onPressed: _isCreating ? null : _createGroup,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: colorScheme.primary,
                       foregroundColor: Colors.white,
@@ -170,10 +172,16 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
                       elevation: 8,
                       shadowColor: colorScheme.primary.withValues(alpha: 0.3),
                     ),
-                    child: const Text(
-                      'Create Group',
-                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
-                    ),
+                    child: _isCreating
+                        ? const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                          )
+                        : const Text(
+                            'Create Group',
+                            style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+                          ),
                   ),
                 ),
                 const SizedBox(height: 16),
@@ -193,6 +201,58 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         ),
       ),
     );
+  }
+
+  Future<void> _createGroup() async {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return;
+
+    final name = _nameController.text.trim();
+    final code = _codeController.text.trim();
+    final topic = _topicController.text.trim();
+    final description = _descriptionController.text.trim();
+
+    if (name.isEmpty || topic.isEmpty || description.isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please fill group name, topic, and description')),
+      );
+      return;
+    }
+
+    setState(() => _isCreating = true);
+    try {
+      final meDoc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+      final me = meDoc.data();
+      if (me == null) {
+        throw Exception('Profile missing. Complete your profile first.');
+      }
+
+      final groupId = await DatabaseService(uid: user.uid).createDepartmentGroup(
+        name: name,
+        description: description,
+        topic: topic,
+        courseCode: code,
+        privacy: _privacy,
+        creator: me,
+      );
+
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatScreen(groupId: groupId, groupName: name),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Failed to create group: $e')),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _isCreating = false);
+      }
+    }
   }
 
   Widget _buildSectionLabel(String label) {
@@ -273,44 +333,46 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
           ),
           borderRadius: BorderRadius.circular(16),
         ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Radio<String>(
-              value: value,
-              groupValue: _privacy,
-              onChanged: (v) => setState(() => _privacy = v!),
-              activeColor: colorScheme.primary,
-              visualDensity: VisualDensity.compact,
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    children: [
-                      Icon(icon, size: 18, color: isSelected ? colorScheme.primary : AppTheme.slate500),
-                      const SizedBox(width: 8),
-                      Text(
-                        title,
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      color: isDark ? AppTheme.slate400 : AppTheme.slate500,
-                      fontSize: 13,
-                      height: 1.4,
-                    ),
-                  ),
-                ],
+        child: RadioGroup<String>(
+          groupValue: _privacy,
+          onChanged: (v) => setState(() => _privacy = v ?? _privacy),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Radio<String>(
+                value: value,
+                activeColor: colorScheme.primary,
+                visualDensity: VisualDensity.compact,
               ),
-            ),
-          ],
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(icon, size: 18, color: isSelected ? colorScheme.primary : AppTheme.slate500),
+                        const SizedBox(width: 8),
+                        Text(
+                          title,
+                          style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitle,
+                      style: TextStyle(
+                        color: isDark ? AppTheme.slate400 : AppTheme.slate500,
+                        fontSize: 13,
+                        height: 1.4,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -326,11 +388,19 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            _buildFooterLink('Help Center'),
+            _buildFooterLink('Help Center', () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Help Center will be available soon.')),
+              );
+            }),
             _buildFooterSeparator(),
-            _buildFooterLink('Safety Tips'),
+            _buildFooterLink('Safety Tips', () {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Safety Tip: Never share personal passwords in chat.')),
+              );
+            }),
             _buildFooterSeparator(),
-            _buildFooterLink('Terms'),
+            _buildFooterLink('Terms', () => Navigator.pushNamed(context, '/terms')),
           ],
         ),
         const SizedBox(height: 24),
@@ -368,9 +438,9 @@ class _CreateGroupScreenState extends State<CreateGroupScreen> {
     );
   }
 
-  Widget _buildFooterLink(String label) {
+  Widget _buildFooterLink(String label, VoidCallback onPressed) {
     return TextButton(
-      onPressed: () {},
+      onPressed: onPressed,
       style: TextButton.styleFrom(
         foregroundColor: AppTheme.primary,
         padding: const EdgeInsets.symmetric(horizontal: 8),

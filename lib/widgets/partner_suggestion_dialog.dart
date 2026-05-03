@@ -49,7 +49,7 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
         });
       }
     } catch (e) {
-      print('Error loading suggestion: $e');
+      debugPrint('Error loading suggestion: $e');
       setState(() {
         _isLoading = false;
       });
@@ -57,7 +57,8 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
   }
 
   Future<void> _acceptSuggestion() async {
-    if (_suggestionId != null) {
+    if (_suggestionId == null) return;
+    try {
       await _aiService.acceptPartnerSuggestion(_suggestionId!);
       await _aiService.saveLastSuggestionCheck();
       if (mounted) {
@@ -69,13 +70,20 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
           ),
         );
       }
+    } catch (e) {
+      debugPrint('Error accepting suggestion: $e');
+      if (mounted) Navigator.of(context).pop(false);
     }
   }
 
   Future<void> _declineSuggestion() async {
     if (_suggestionId != null) {
-      await _aiService.declinePartnerSuggestion(_suggestionId!);
-      await _aiService.saveLastSuggestionCheck();
+      try {
+        await _aiService.declinePartnerSuggestion(_suggestionId!);
+        await _aiService.saveLastSuggestionCheck();
+      } catch (e) {
+        debugPrint('Error declining suggestion: $e');
+      }
     }
     if (mounted) {
       Navigator.of(context).pop(false);
@@ -104,7 +112,7 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: AppTheme.primary.withOpacity(0.1),
+            color: AppTheme.primary.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
           child: const Icon(Icons.auto_awesome, color: AppTheme.primary, size: 32),
@@ -139,7 +147,7 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
             gradient: LinearGradient(
-              colors: [AppTheme.primary, AppTheme.primary.withOpacity(0.7)],
+              colors: [AppTheme.primary, AppTheme.primary.withValues(alpha: 0.7)],
             ),
             shape: BoxShape.circle,
           ),
@@ -164,7 +172,7 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
           decoration: BoxDecoration(
             color: AppTheme.backgroundLight,
             borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: AppTheme.primary.withOpacity(0.2)),
+            border: Border.all(color: AppTheme.primary.withValues(alpha: 0.2)),
           ),
           child: Row(
             children: [
@@ -172,7 +180,7 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
                 width: 60,
                 height: 60,
                 decoration: BoxDecoration(
-                  color: AppTheme.primary.withOpacity(0.1),
+                  color: AppTheme.primary.withValues(alpha: 0.1),
                   shape: BoxShape.circle,
                   border: Border.all(color: AppTheme.primary, width: 2),
                 ),
@@ -202,7 +210,7 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.1),
+                  color: Colors.green.withValues(alpha: 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: const Row(
@@ -274,7 +282,7 @@ class _PartnerSuggestionDialogState extends State<PartnerSuggestionDialog> {
         Container(
           padding: const EdgeInsets.all(16),
           decoration: BoxDecoration(
-            color: Colors.orange.withOpacity(0.1),
+            color: Colors.orange.withValues(alpha: 0.1),
             shape: BoxShape.circle,
           ),
           child: const Icon(Icons.search_off, color: Colors.orange, size: 32),

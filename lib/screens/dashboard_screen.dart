@@ -4,7 +4,8 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:campusconnect/theme.dart';
 import 'package:campusconnect/services/ai_service.dart';
-import 'package:campusconnect/services/database_service.dart';
+import 'package:campusconnect/services/mysql_service.dart';
+import 'package:campusconnect/services/socket_service.dart';
 import 'package:campusconnect/services/seed_service.dart';
 import 'package:campusconnect/widgets/partner_suggestion_dialog.dart';
 
@@ -18,19 +19,20 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   final AIService _aiService = AIService();
   final user = FirebaseAuth.instance.currentUser;
-  late final DatabaseService _dbService;
+  late final MySqlService _mysqlService;
+  final SocketService _socket = SocketService();
 
   @override
   void initState() {
     super.initState();
-    _dbService = DatabaseService(uid: user?.uid);
+    _mysqlService = MySqlService(uid: user?.uid);
     _initializeDashboard();
   }
 
   Future<void> _initializeDashboard() async {
     // Repair user data if needed
     if (user != null) {
-      await _dbService.repairUser();
+      _socket.registerUser(user!.uid);
       await SeedService.seedInitialDataIfEmpty(user!.uid);
     }
     
@@ -101,18 +103,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(16, 24, 16, 16),
-                  child: StreamBuilder<DocumentSnapshot>(
-                    stream: user != null
-                        ? FirebaseFirestore.instance.collection('users').doc(user!.uid).snapshots()
-                        : const Stream.empty(),
+                  child: FutureBuilder<Map<String, dynamic>?>(
+                    future: _mysqlService.getUserData(),
                     builder: (context, snapshot) {
                       String name = 'Student';
                       String gpa = '3.8';
                       String credits = '0';
                       String streak = '0';
 
-                      if (snapshot.hasData && snapshot.data!.exists) {
-                        final data = snapshot.data!.data() as Map<String, dynamic>;
+                      if (snapshot.connectionState == ConnectionState.done && snapshot.data != null) {
+                        final data = snapshot.data!;
                         name = (data['name'] ?? 'Student').split(' ')[0];
                         gpa = data['gpa']?.toString() ?? '3.8';
                         credits = data['credits']?.toString() ?? '0';
@@ -132,28 +132,27 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     _buildSectionHeader('My Study Groups', 'View All', textTheme),
                     SizedBox(
                       height: 110,
-                      child: StreamBuilder<QuerySnapshot>(
-                        stream: _dbService.groups,
+                      child: FutureBuilder<List<dynamic>>(
+                        future: _mysqlService.getGroups(),
                         builder: (context, snapshot) {
-                          if (!snapshot.hasData) {
+                          if (snapshot.connectionState == ConnectionState.waiting) {
                             return const Center(child: CircularProgressIndicator());
                           }
                           
-                          final groups = snapshot.data!.docs;
+                          final groups = snapshot.data ?? [];
                           
                           return ListView(
                             scrollDirection: Axis.horizontal,
                             padding: const EdgeInsets.symmetric(horizontal: 16),
                             children: [
                               _buildStoryItem('Join New', null, Icons.add, colorScheme, onTap: () => Navigator.pushNamed(context, '/create-group')),
-                              ...groups.map((doc) {
-                                final data = doc.data() as Map<String, dynamic>;
+                              ...groups.map((group) {
                                 return _buildStoryItem(
-                                  data['name'] ?? 'Group',
-                                  data['imageUrl'],
+                                  group['name'] ?? 'Group',
+                                  group['imageUrl'],
                                   null,
                                   colorScheme,
-                                  onTap: () => Navigator.pushNamed(context, '/group-detail', arguments: doc.id),
+                                  onTap: () => Navigator.pushNamed(context, '/group-detail', arguments: group['id']),
                                 );
                               }),
                               if (groups.isEmpty) ...[
@@ -178,14 +177,14 @@ class _DashboardScreenState extends State<DashboardScreen> {
               ),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                sliver: StreamBuilder<QuerySnapshot>(
-                  stream: _dbService.sessions,
+                sliver: FutureBuilder<List<dynamic>>(
+                  future: _mysqlService.getSessions(),
                   builder: (context, snapshot) {
-                    if (!snapshot.hasData) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
                       return const SliverToBoxAdapter(child: Center(child: CircularProgressIndicator()));
                     }
                     
-                    final sessions = snapshot.data!.docs;
+                    final sessions = snapshot.data ?? [];
                     
                     if (sessions.isEmpty) {
                       return SliverChildListDelegate([
@@ -211,8 +210,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     return SliverList(
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
-                          final doc = sessions[index];
-                          final data = doc.data() as Map<String, dynamic>;
+                          final data = sessions[index];
                           return Padding(
                             padding: const EdgeInsets.only(bottom: 12),
                             child: _buildSessionItem(
@@ -220,7 +218,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               data['month'] ?? 'Oct',
                               data['day'] ?? '01',
                               data['time'] ?? data['location'] ?? 'Scheduled',
-                              data['isVideoCall'] == true ? Icons.video_call : Icons.location_on,
+                              data['isVideoCall'] == true || data['isVideoCall'] == 1 ? Icons.video_call : Icons.location_on,
                               colorScheme, textTheme, isDark,
                             ),
                           );
@@ -245,8 +243,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                       } else {
                         // Default fallback
                         partners = [
-                          {'name': 'Sarah Jenkins', 'match': '98% Match · CS Major', 'url': 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=200', 'isPrimary': true},
-                          {'name': 'Marcus Chen', 'match': '92% Match · Design', 'url': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200', 'isPrimary': false},
+                          {'name': 'Sarah Jenkins', 'match': '98% Match ┬╖ CS Major', 'url': 'https://images.unsplash.com/photo-1494790108377-be9c29b29330?auto=format&fit=crop&q=80&w=200', 'isPrimary': true},
+                          {'name': 'Marcus Chen', 'match': '92% Match ┬╖ Design', 'url': 'https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?auto=format&fit=crop&q=80&w=200', 'isPrimary': false},
                         ];
                       }
                       return _buildAIRecommendationsCard(partners, colorScheme, textTheme, isDark);
@@ -669,6 +667,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                 mainAxisAlignment: MainAxisAlignment.spaceAround,
                 children: [
                   _buildNavItem(Icons.home_rounded, 'Home', true, colorScheme, () {}),
+                  _buildNavItem(Icons.dynamic_feed, 'Feed', false, colorScheme, () => Navigator.pushNamed(context, '/feed')),
                   _buildNavItem(Icons.group_rounded, 'Groups', false, colorScheme, () => Navigator.pushNamed(context, '/groups')),
                   _buildNavItem(Icons.calendar_month_rounded, 'Sessions', false, colorScheme, () => Navigator.pushNamed(context, '/schedule')),
                   _buildNavItem(Icons.account_circle_rounded, 'Profile', false, colorScheme, () => Navigator.pushNamed(context, '/profile')),

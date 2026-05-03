@@ -10,6 +10,36 @@ class DatabaseService {
   final CollectionReference _messagesCollection = FirebaseFirestore.instance.collection('messages');
   final CollectionReference _usersCollection = FirebaseFirestore.instance.collection('users');
   final CollectionReference _sessionsCollection = FirebaseFirestore.instance.collection('sessions');
+  final CollectionReference _directChatsCollection = FirebaseFirestore.instance.collection('direct_chats');
+  final CollectionReference _directMessagesCollection = FirebaseFirestore.instance.collection('direct_messages');
+  final CollectionReference _notificationsCollection = FirebaseFirestore.instance.collection('notifications');
+  final CollectionReference _flashcardSetsCollection = FirebaseFirestore.instance.collection('flashcard_sets');
+
+  static String normalizeKey(String input) {
+    return input.trim().toLowerCase().replaceAll(RegExp(r'[^a-z0-9]+'), '_').replaceAll(RegExp(r'_+'), '_').replaceAll(RegExp(r'^_|_$'), '');
+  }
+
+  static String extractEmailDomain(String email) {
+    final atIndex = email.lastIndexOf('@');
+    if (atIndex < 0 || atIndex == email.length - 1) return '';
+    return email.substring(atIndex + 1).trim().toLowerCase();
+  }
+
+  static bool isLikelyUniversityEmail(String email) {
+    final domain = extractEmailDomain(email);
+    if (domain.isEmpty) return false;
+    const blocked = {
+      'gmail.com',
+      'yahoo.com',
+      'outlook.com',
+      'hotmail.com',
+      'icloud.com',
+      'aol.com',
+      'proton.me',
+      'protonmail.com',
+    };
+    return !blocked.contains(domain);
+  }
 
   // Repair user data (ensure all fields exist)
   Future<void> repairUser() async {
@@ -23,9 +53,17 @@ class DatabaseService {
         
         if (!data.containsKey('name')) updates['name'] = 'Student';
         if (!data.containsKey('school')) updates['school'] = '';
+        if (!data.containsKey('university')) updates['university'] = data['school'] ?? '';
+        if (!data.containsKey('universityKey')) updates['universityKey'] = normalizeKey((data['school'] ?? '').toString());
         if (!data.containsKey('department')) updates['department'] = '';
+        if (!data.containsKey('departmentKey')) updates['departmentKey'] = normalizeKey((data['department'] ?? '').toString());
+        if (!data.containsKey('emailDomain')) updates['emailDomain'] = extractEmailDomain((data['email'] ?? '').toString());
+        if (!data.containsKey('isUniversityEmail')) updates['isUniversityEmail'] = isLikelyUniversityEmail((data['email'] ?? '').toString());
         if (!data.containsKey('year')) updates['year'] = 'Junior';
         if (!data.containsKey('interests')) updates['interests'] = '';
+        if (!data.containsKey('bio')) updates['bio'] = '';
+        if (!data.containsKey('skills')) updates['skills'] = '';
+        if (!data.containsKey('lookingFor')) updates['lookingFor'] = '';
         if (!data.containsKey('gpa')) updates['gpa'] = '3.8';
         if (!data.containsKey('credits')) updates['credits'] = '0';
         if (!data.containsKey('streak')) updates['streak'] = '0';
@@ -46,7 +84,15 @@ class DatabaseService {
   }
 
   // Add a session (for testing/seeding)
-  Future<void> addSession(String title, String month, String day, String time, String location, bool isVideoCall) async {
+  Future<void> addSession(
+    String title,
+    String month,
+    String day,
+    String time,
+    String location,
+    bool isVideoCall, {
+    String? meetingUrl,
+  }) async {
     try {
       await _sessionsCollection.add({
         'title': title,
@@ -55,6 +101,8 @@ class DatabaseService {
         'time': time,
         'location': location,
         'isVideoCall': isVideoCall,
+        if (meetingUrl != null && meetingUrl.trim().isNotEmpty) 'meetingUrl': meetingUrl.trim(),
+        'createdByUid': uid,
         'timestamp': FieldValue.serverTimestamp(),
       });
     } catch (e) {
@@ -65,22 +113,29 @@ class DatabaseService {
   // Create or Update user data
   Future<void> updateUserData(String name, String school, String department, String email, {String? profileImageUrl}) async {
     if (uid == null || uid!.isEmpty) {
+      debugPrint('DatabaseService: Error - User ID is required to update user data');
       throw Exception('User ID is required to update user data');
     }
     
     try {
+      debugPrint('DatabaseService: Updating user data for uid: $uid');
       await _usersCollection.doc(uid).set({
         'name': name,
         'school': school,
+        'university': school,
+        'universityKey': normalizeKey(school),
         'department': department,
+        'departmentKey': normalizeKey(department),
         'email': email,
+        'emailDomain': extractEmailDomain(email),
+        'isUniversityEmail': isLikelyUniversityEmail(email),
         'uid': uid,
-        if (profileImageUrl != null) 'profileImageUrl': profileImageUrl,
+        'profileImageUrl': ?profileImageUrl,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
       debugPrint('DatabaseService: User data updated successfully for uid: $uid');
     } catch (e) {
-      debugPrint('DatabaseService: Error updating user data: $e');
+      debugPrint('DatabaseService: Error updating user data for $uid: $e');
       rethrow;
     }
   }
@@ -94,29 +149,45 @@ class DatabaseService {
     String? profileImageUrl,
     String? year,
     String? interests,
+    String? bio,
+    String? skills,
+    String? lookingFor,
   }) async {
     if (uid == null || uid!.isEmpty) {
+      debugPrint('DatabaseService: Error - User ID is required to update profile');
       throw Exception('User ID is required to update profile');
     }
     
     try {
+      debugPrint('DatabaseService: Starting updateUserProfile for uid: $uid');
       final data = <String, dynamic>{
         'name': name,
         'school': school,
+        'university': school,
+        'universityKey': normalizeKey(school),
         'department': department,
+        'departmentKey': normalizeKey(department),
         'uid': uid,
         'updatedAt': FieldValue.serverTimestamp(),
       };
       
-      if (email != null) data['email'] = email;
+      if (email != null) {
+        data['email'] = email;
+        data['emailDomain'] = extractEmailDomain(email);
+        data['isUniversityEmail'] = isLikelyUniversityEmail(email);
+      }
       if (profileImageUrl != null) data['profileImageUrl'] = profileImageUrl;
       if (year != null) data['year'] = year;
       if (interests != null) data['interests'] = interests;
+      if (bio != null) data['bio'] = bio;
+      if (skills != null) data['skills'] = skills;
+      if (lookingFor != null) data['lookingFor'] = lookingFor;
       
+      debugPrint('DatabaseService: Writing to Firestore: $data');
       await _usersCollection.doc(uid).set(data, SetOptions(merge: true));
-      debugPrint('DatabaseService: Profile updated successfully for uid: $uid');
+      debugPrint('DatabaseService: Profile updated successfully in Firestore for uid: $uid');
     } catch (e) {
-      debugPrint('DatabaseService: Error updating profile: $e');
+      debugPrint('DatabaseService: Error updating profile for $uid: $e');
       rethrow;
     }
   }
@@ -160,17 +231,81 @@ class DatabaseService {
   }
 
   // Send a message
-  Future<void> sendMessage(String groupId, String message, String senderName, String senderUid) async {
+  Future<void> sendMessage(
+    String groupId,
+    String message,
+    String senderName,
+    String senderUid, {
+    String messageType = 'text',
+    String? mediaUrl,
+    String? fileName,
+  }) async {
     try {
-      await _messagesCollection.add({
+      final normalizedType = messageType.trim().isEmpty ? 'text' : messageType.trim();
+      final payload = <String, dynamic>{
         'groupId': groupId,
         'message': message,
         'senderName': senderName,
         'senderUid': senderUid,
-        'timestamp': FieldValue.serverTimestamp(),
-      });
+        'messageType': normalizedType,
+        if (mediaUrl != null && mediaUrl.trim().isNotEmpty) 'mediaUrl': mediaUrl.trim(),
+        if (fileName != null && fileName.trim().isNotEmpty) 'fileName': fileName.trim(),
+        // Use client timestamp for stable ordering while server timestamp resolves.
+        'timestamp': Timestamp.now(),
+        'serverTimestamp': FieldValue.serverTimestamp(),
+      };
+      await _messagesCollection.add(payload);
+      // Notify group members, if available.
+      final groupDoc = await _groupsCollection.doc(groupId).get();
+      if (groupDoc.exists) {
+        final data = groupDoc.data() as Map<String, dynamic>;
+        final memberUids = List<String>.from((data['memberUids'] ?? <String>[]).whereType<String>());
+        final messagePreview = normalizedType == 'text' ? message : 'sent a $normalizedType message';
+        for (final memberUid in memberUids) {
+          if (memberUid == senderUid) continue;
+          await _notificationsCollection.add({
+            'recipientUid': memberUid,
+            'title': 'New group message',
+            'body': '$senderName: $messagePreview',
+            'type': 'group_message',
+            'groupId': groupId,
+            'isRead': false,
+            'createdAt': FieldValue.serverTimestamp(),
+          });
+        }
+      }
       debugPrint('DatabaseService: Message sent successfully');
     } catch (e) {
+      final isRecoverableWebAssertion =
+          kIsWeb &&
+          e.toString().contains('FIRESTORE') &&
+          e.toString().contains('INTERNAL ASSERTION FAILED');
+
+      if (isRecoverableWebAssertion) {
+        try {
+          await FirebaseFirestore.instance.disableNetwork();
+          await FirebaseFirestore.instance.enableNetwork();
+
+          final normalizedType = messageType.trim().isEmpty ? 'text' : messageType.trim();
+          final retryPayload = <String, dynamic>{
+            'groupId': groupId,
+            'message': message,
+            'senderName': senderName,
+            'senderUid': senderUid,
+            'messageType': normalizedType,
+            if (mediaUrl != null && mediaUrl.trim().isNotEmpty) 'mediaUrl': mediaUrl.trim(),
+            if (fileName != null && fileName.trim().isNotEmpty) 'fileName': fileName.trim(),
+            'timestamp': Timestamp.now(),
+            'serverTimestamp': FieldValue.serverTimestamp(),
+          };
+          await _messagesCollection.add(retryPayload);
+          debugPrint('DatabaseService: Message sent successfully after web recovery retry');
+          return;
+        } catch (_) {
+          // Fall through to default logging and rethrow.
+        }
+      }
+
       debugPrint('DatabaseService: Error sending message: $e');
       rethrow;
     }
@@ -209,7 +344,12 @@ class DatabaseService {
           'email': email,
           'uid': uid,
           'school': '',
+          'university': '',
+          'universityKey': '',
           'department': '',
+          'departmentKey': '',
+          'emailDomain': extractEmailDomain(email),
+          'isUniversityEmail': isLikelyUniversityEmail(email),
           'createdAt': FieldValue.serverTimestamp(),
         });
         debugPrint('DatabaseService: Created new user document for uid: $uid');
@@ -218,5 +358,210 @@ class DatabaseService {
       debugPrint('DatabaseService: Error creating user: $e');
       rethrow;
     }
+  }
+
+  // Department-based group creation
+  Future<String> createDepartmentGroup({
+    required String name,
+    required String description,
+    required String topic,
+    required String courseCode,
+    required String privacy,
+    required Map<String, dynamic> creator,
+  }) async {
+    final department = (creator['department'] ?? '').toString();
+    final university = (creator['school'] ?? '').toString();
+    final creatorName = (creator['name'] ?? 'Student').toString();
+
+    final docRef = await _groupsCollection.add({
+      'name': name,
+      'description': description,
+      'topic': topic,
+      'courseCode': courseCode.toUpperCase(),
+      'privacy': privacy,
+      'department': department,
+      'departmentKey': normalizeKey(department),
+      'createdByUniversity': university,
+      'createdByUniversityKey': normalizeKey(university),
+      'createdByUid': uid,
+      'createdByName': creatorName,
+      'memberUids': [uid],
+      'memberCount': 1,
+      'createdAt': FieldValue.serverTimestamp(),
+      'updatedAt': FieldValue.serverTimestamp(),
+    });
+    return docRef.id;
+  }
+
+  Stream<QuerySnapshot> getGroupsForDepartment(String departmentKey) {
+    return _groupsCollection
+        .where('departmentKey', isEqualTo: departmentKey)
+        .snapshots();
+  }
+
+  Future<String> getOrCreateDirectChat({
+    required String otherUid,
+    required String currentName,
+    required String otherName,
+  }) async {
+    if (uid == null || uid!.isEmpty) {
+      throw Exception('User ID is required');
+    }
+
+    final ids = [uid!, otherUid]..sort();
+    final chatId = ids.join('__');
+
+    final docRef = _directChatsCollection.doc(chatId);
+    final existing = await docRef.get();
+
+    if (!existing.exists) {
+      await docRef.set({
+        'chatId': chatId,
+        'participantUids': ids,
+        'participantNames': {
+          uid!: currentName,
+          otherUid: otherName,
+        },
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    return chatId;
+  }
+
+  Stream<QuerySnapshot> getDirectMessages(String chatId) {
+    return _directMessagesCollection
+        .where('chatId', isEqualTo: chatId)
+        .orderBy('timestamp', descending: true)
+        .snapshots();
+  }
+
+  Future<void> sendDirectMessage({
+    required String chatId,
+    required String message,
+    required String receiverUid,
+    required String senderName,
+  }) async {
+    if (uid == null || uid!.isEmpty) {
+      throw Exception('User ID is required');
+    }
+
+    await _directMessagesCollection.add({
+      'chatId': chatId,
+      'message': message,
+      'senderUid': uid,
+      'receiverUid': receiverUid,
+      'senderName': senderName,
+      'timestamp': FieldValue.serverTimestamp(),
+    });
+
+    await _notificationsCollection.add({
+      'recipientUid': receiverUid,
+      'title': 'New message',
+      'body': '$senderName: $message',
+      'type': 'direct_message',
+      'chatId': chatId,
+      'fromUid': uid,
+      'isRead': false,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+
+    await _directChatsCollection.doc(chatId).set({
+      'lastMessage': message,
+      'lastMessageBy': uid,
+      'updatedAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Stream<QuerySnapshot> getNotifications() {
+    if (uid == null || uid!.isEmpty) {
+      return const Stream.empty();
+    }
+    return _notificationsCollection
+        .where('recipientUid', isEqualTo: uid)
+        .snapshots();
+  }
+
+  Stream<int> getUnreadNotificationsCount() {
+    if (uid == null || uid!.isEmpty) {
+      return const Stream.empty();
+    }
+    return _notificationsCollection
+        .where('recipientUid', isEqualTo: uid)
+        .where('isRead', isEqualTo: false)
+        .snapshots()
+        .map((snapshot) => snapshot.size);
+  }
+
+  Future<void> markNotificationRead(String notificationId) async {
+    await _notificationsCollection.doc(notificationId).set({
+      'isRead': true,
+      'readAt': FieldValue.serverTimestamp(),
+    }, SetOptions(merge: true));
+  }
+
+  Future<void> markAllNotificationsRead() async {
+    if (uid == null || uid!.isEmpty) return;
+    final snapshot = await _notificationsCollection
+        .where('recipientUid', isEqualTo: uid)
+        .where('isRead', isEqualTo: false)
+        .get();
+    final batch = FirebaseFirestore.instance.batch();
+    for (final doc in snapshot.docs) {
+      batch.set(doc.reference, {
+        'isRead': true,
+        'readAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    }
+    await batch.commit();
+  }
+
+  Future<void> saveFlashcardSet(String topic, List<Map<String, String>> cards) async {
+    if (uid == null || uid!.isEmpty) return;
+    await _flashcardSetsCollection.add({
+      'userId': uid,
+      'topic': topic,
+      'cards': cards,
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
+
+  Stream<QuerySnapshot> getFlashcardSets() {
+    if (uid == null || uid!.isEmpty) return const Stream.empty();
+    return _flashcardSetsCollection
+        .where('userId', isEqualTo: uid)
+        .orderBy('createdAt', descending: true)
+        .snapshots();
+  }
+
+  Future<void> deleteFlashcardSet(String setId) async {
+    await _flashcardSetsCollection.doc(setId).delete();
+  }
+
+  Stream<QuerySnapshot> getResources(String groupId) {
+    return _groupsCollection
+        .doc(groupId)
+        .collection('resources')
+        .orderBy('uploadedAt', descending: true)
+        .snapshots();
+  }
+
+  Future<void> uploadResource({
+    required String groupId,
+    required String title,
+    required String fileName,
+    required String fileType,
+    required String fileUrl,
+    required String uploadedBy,
+  }) async {
+    await _groupsCollection.doc(groupId).collection('resources').add({
+      'title': title,
+      'fileName': fileName,
+      'fileType': fileType,
+      'fileUrl': fileUrl,
+      'uploadedBy': uploadedBy,
+      'uploadedByUid': uid,
+      'uploadedAt': FieldValue.serverTimestamp(),
+    });
   }
 }

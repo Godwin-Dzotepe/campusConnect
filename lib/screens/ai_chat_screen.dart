@@ -50,12 +50,16 @@ class _AIChatScreenState extends State<AIChatScreen> {
         userMessage.toLowerCase().contains('partner')) {
       response = await _handlePartnerRequest();
     } else {
-      // Build conversation history for context
-      final history = _messages.map((m) => {
-        'role': m['role'] == 'assistant' ? 'model' : 'user',
-        'content': m['content']!,
-      }).toList();
-      
+      // Build conversation history for context (exclude the current user message;
+      // the AI service appends it separately)
+      final history = _messages
+          .where((m) => m != _messages.last) // exclude current user msg
+          .map((m) => <String, String>{
+                'role': m['role'] == 'assistant' ? 'model' : 'user',
+                'content': m['content']!,
+              })
+          .toList();
+
       response = await _aiService.chat(userMessage, conversationHistory: history);
     }
 
@@ -108,7 +112,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppTheme.primary.withOpacity(0.1),
+                color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.auto_awesome, color: AppTheme.primary, size: 20),
@@ -192,13 +196,16 @@ class _AIChatScreenState extends State<AIChatScreen> {
           ),
           
           // Input Area
-          Container(
+          Builder(
+            builder: (context) {
+              final isDarkInput = Theme.of(context).brightness == Brightness.dark;
+              return Container(
             padding: const EdgeInsets.all(16),
             decoration: BoxDecoration(
-              color: Colors.white,
+              color: isDarkInput ? AppTheme.slate900 : Colors.white,
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 10,
                   offset: const Offset(0, -2),
                 ),
@@ -237,9 +244,11 @@ class _AIChatScreenState extends State<AIChatScreen> {
                       onPressed: _isLoading ? null : _sendMessage,
                     ),
                   ),
-                ],
+                    ],
               ),
             ),
+            );
+            },
           ),
         ],
       ),
@@ -252,9 +261,9 @@ class _AIChatScreenState extends State<AIChatScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         decoration: BoxDecoration(
-          color: AppTheme.primary.withOpacity(0.1),
+          color: AppTheme.primary.withValues(alpha: 0.1),
           borderRadius: BorderRadius.circular(20),
-          border: Border.all(color: AppTheme.primary.withOpacity(0.3)),
+          border: Border.all(color: AppTheme.primary.withValues(alpha: 0.3)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,
@@ -286,7 +295,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppTheme.primary.withOpacity(0.1),
+                color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.auto_awesome, color: AppTheme.primary, size: 16),
@@ -294,10 +303,13 @@ class _AIChatScreenState extends State<AIChatScreen> {
             const SizedBox(width: 8),
           ],
           Flexible(
-            child: Container(
+            child: Builder(
+              builder: (context) {
+                final isDarkBubble = Theme.of(context).brightness == Brightness.dark;
+                return Container(
               padding: const EdgeInsets.all(12),
               decoration: BoxDecoration(
-                color: isUser ? AppTheme.primary : Colors.white,
+                color: isUser ? AppTheme.primary : (isDarkBubble ? AppTheme.slate800 : Colors.white),
                 borderRadius: BorderRadius.only(
                   topLeft: const Radius.circular(16),
                   topRight: const Radius.circular(16),
@@ -306,7 +318,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.05),
+                    color: Colors.black.withValues(alpha: 0.05),
                     blurRadius: 5,
                     offset: const Offset(0, 2),
                   ),
@@ -315,10 +327,12 @@ class _AIChatScreenState extends State<AIChatScreen> {
               child: Text(
                 content,
                 style: TextStyle(
-                  color: isUser ? Colors.white : Colors.black87,
+                  color: isUser ? Colors.white : (isDarkBubble ? Colors.white : Colors.black87),
                   height: 1.4,
                 ),
               ),
+            );
+              },
             ),
           ),
           if (isUser) ...[
@@ -326,7 +340,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: AppTheme.primary.withOpacity(0.1),
+                color: AppTheme.primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: const Icon(Icons.person, color: AppTheme.primary, size: 16),
@@ -345,7 +359,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
           Container(
             padding: const EdgeInsets.all(8),
             decoration: BoxDecoration(
-              color: AppTheme.primary.withOpacity(0.1),
+              color: AppTheme.primary.withValues(alpha: 0.1),
               shape: BoxShape.circle,
             ),
             child: const Icon(Icons.auto_awesome, color: AppTheme.primary, size: 16),
@@ -358,7 +372,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
               borderRadius: BorderRadius.circular(16),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 5,
                   offset: const Offset(0, 2),
                 ),
@@ -381,20 +395,7 @@ class _AIChatScreenState extends State<AIChatScreen> {
   }
 
   Widget _buildDot(int index) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: 1),
-      duration: Duration(milliseconds: 600 + (index * 200)),
-      builder: (context, value, child) {
-        return Container(
-          width: 8,
-          height: 8,
-          decoration: BoxDecoration(
-            color: AppTheme.primary.withOpacity(0.3 + (value * 0.7)),
-            shape: BoxShape.circle,
-          ),
-        );
-      },
-    );
+    return _AnimatedDot(index: index);
   }
 
   @override
@@ -402,5 +403,52 @@ class _AIChatScreenState extends State<AIChatScreen> {
     _messageController.dispose();
     _scrollController.dispose();
     super.dispose();
+  }
+}
+
+/// Repeating pulse animation for typing indicator dots.
+class _AnimatedDot extends StatefulWidget {
+  const _AnimatedDot({required this.index});
+  final int index;
+
+  @override
+  State<_AnimatedDot> createState() => _AnimatedDotState();
+}
+
+class _AnimatedDotState extends State<_AnimatedDot> with SingleTickerProviderStateMixin {
+  late AnimationController _ctrl;
+  late Animation<double> _animation;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = AnimationController(
+      duration: Duration(milliseconds: 600 + (widget.index * 200)),
+      vsync: this,
+    )..repeat(reverse: true);
+    _animation = Tween<double>(begin: 0.3, end: 1.0).animate(_ctrl);
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedBuilder(
+      animation: _animation,
+      builder: (context, child) {
+        return Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(
+            color: AppTheme.primary.withValues(alpha: _animation.value),
+            shape: BoxShape.circle,
+          ),
+        );
+      },
+    );
   }
 }

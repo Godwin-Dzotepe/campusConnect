@@ -192,15 +192,23 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                               const SizedBox(height: 20),
                             ],
 
-                            _buildLabel(textTheme, 'University Email'),
+                            _buildLabel(textTheme, 'Email Address'),
                             const SizedBox(height: 8),
                             TextFormField(
-                              validator: (val) => val!.isEmpty ? 'Enter an email' : null,
+                              validator: (val) {
+                                final value = (val ?? '').trim();
+                                if (value.isEmpty) return 'Enter an email';
+                                final emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+                                if (!emailRegex.hasMatch(value)) {
+                                  return 'Enter a valid email address';
+                                }
+                                return null;
+                              },
                               onChanged: (val) => setState(() => email = val),
                               keyboardType: TextInputType.emailAddress,
                               decoration: const InputDecoration(
                                 prefixIcon: Icon(Icons.alternate_email),
-                                hintText: 'student@campus.edu',
+                                hintText: 'name@example.com',
                               ),
                             ),
                             const SizedBox(height: 20),
@@ -306,7 +314,13 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
                                   child: SizedBox(
                                     height: 52,
                                     child: OutlinedButton.icon(
-                                      onPressed: () {},
+                                      onPressed: () {
+                                        ScaffoldMessenger.of(context).showSnackBar(
+                                          const SnackBar(
+                                            content: Text('EduID login is coming soon. Use Email or Google for now.'),
+                                          ),
+                                        );
+                                      },
                                       style: OutlinedButton.styleFrom(
                                         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
                                       ),
@@ -407,43 +421,62 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
 
   Future<void> _handleAuth() async {
     if (_formKey.currentState!.validate()) {
-      setState(() => loading = true);
-      dynamic result;
-      if (_tabController.index == 0) {
-        result = await _auth.signInWithEmailAndPassword(email, password);
-      } else {
-        result = await _auth.registerWithEmailAndPassword(email, password, name, school, department);
-      }
-      
-      if (result == null) {
+      setState(() {
+        loading = true;
+        error = '';
+      });
+      try {
+        final result = _tabController.index == 0
+            ? await _auth.signInWithEmailAndPassword(email, password)
+            : await _auth.registerWithEmailAndPassword(email, password, name, school, department);
+
         if (!mounted) return;
+        if (result != null) {
+          Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+          return;
+        }
         setState(() {
-          error = 'Authentication failed. Please check your credentials.';
+          error = 'Authentication failed. Please try again.';
           loading = false;
         });
-      } else {
+      } catch (e) {
         if (!mounted) return;
-        Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+        setState(() {
+          error = e.toString().replaceFirst('Exception: ', '');
+          loading = false;
+        });
       }
     }
   }
 
   Future<void> _handleGoogleSignIn() async {
-    setState(() => loading = true);
-    dynamic result = await _auth.signInWithGoogle();
-    if (result == null) {
-      if (!mounted) return;
-      setState(() {
-        error = 'Google Sign In failed. Please try again.';
-        loading = false;
-      });
-    } else {
+    setState(() {
+      loading = true;
+      error = '';
+    });
+    try {
+      final result = await _auth.signInWithGoogle();
+      if (result == null) {
+        if (!mounted) return;
+        setState(() {
+          error = 'Google Sign In failed. Please try again.';
+          loading = false;
+        });
+        return;
+      }
       if (!mounted) return;
       Navigator.pushNamedAndRemoveUntil(context, '/dashboard', (route) => false);
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        error = e.toString().replaceFirst('Exception: ', '');
+        loading = false;
+      });
     }
   }
 
   void _showForgotPasswordDialog() {
+    final resetEmailController = TextEditingController(text: email.trim());
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
@@ -451,11 +484,12 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Text('Enter your university email to receive a reset link.'),
+            const Text('Enter your email to receive a reset link.'),
             const SizedBox(height: 16),
             TextFormField(
+              controller: resetEmailController,
               decoration: const InputDecoration(
-                hintText: 'student@campus.edu',
+                hintText: 'name@example.com',
                 prefixIcon: Icon(Icons.email_outlined),
               ),
             ),
@@ -467,11 +501,28 @@ class _LoginScreenState extends State<LoginScreen> with SingleTickerProviderStat
             child: const Text('Cancel'),
           ),
           ElevatedButton(
-            onPressed: () {
-              Navigator.pop(context);
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('If the email exists, a reset link has been sent.')),
-              );
+            onPressed: () async {
+              final resetEmail = resetEmailController.text.trim();
+              if (resetEmail.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Please enter your email first.')),
+                );
+                return;
+              }
+              try {
+                await _auth.sendPasswordResetEmail(resetEmail);
+                if (!context.mounted) return;
+                Navigator.pop(context);
+                if (!mounted) return;
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  const SnackBar(content: Text('Password reset link sent. Check your inbox.')),
+                );
+              } catch (e) {
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
+                );
+              }
             },
             child: const Text('Send Reset Link'),
           ),

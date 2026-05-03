@@ -1,0 +1,114 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id                String   @id @default(uuid())
+  uid               String   @unique
+  name              String
+  email             String   @unique
+  school            String?
+  university        String?
+  universityKey     String?
+  department        String?
+  departmentKey     String?
+  emailDomain       String?
+  isUniversityEmail Boolean? @default(false)
+  year              String?
+  interests         String?  @db.Text
+  bio               String?  @db.Text
+  skills            String?  @db.Text
+  lookingFor        String?  @db.Text
+  profileImageUrl   String?
+  gpa               String?
+  credits           String?
+  streak            String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  createdGroups     Group[]  @relation("CreatedBy")
+  messages          Message[]
+  notifications     Notification[]
+  flashcardSets     FlashcardSet[]
+}
+
+model Group {
+  id                     String    @id @default(uuid())
+  name                   String
+  description            String?   @db.Text
+  topic                  String?
+  courseCode             String?
+  privacy                String?
+  department             String?
+  departmentKey          String?
+  createdByUniversity    String?
+  createdByUniversityKey String?
+  createdByUid           String
+  createdByName          String?
+  memberCount            Int       @default(1)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+
+  createdBy              User      @relation("CreatedBy", fields: [createdByUid], references: [uid])
+  messages               Message[]
+}
+
+model Message {
+  id              String   @id @default(uuid())
+  groupId         String
+  message         String   @db.Text
+  senderName      String
+  senderUid       String
+  messageType     String   @default("text")
+  mediaUrl        String?
+  fileName        String?
+  timestamp       DateTime @default(now())
+  serverTimestamp DateTime @default(now())
+
+  group           Group    @relation(fields: [groupId], references: [id])
+  sender          User     @relation(fields: [senderUid], references: [uid])
+}
+
+model Session {
+  id           String   @id @default(uuid())
+  title        String
+  month        String
+  day          String
+  time         String
+  location     String
+  isVideoCall  Boolean  @default(false)
+  meetingUrl   String?
+  createdByUid String?
+  timestamp    DateTime @default(now())
+}
+
+model Notification {
+  id           String   @id @default(uuid())
+  recipientUid String
+  title        String
+  body         String   @db.Text
+  type         String
+  groupId      String?
+  chatId       String?
+  fromUid      String?
+  isRead       Boolean  @default(false)
+  readAt       DateTime?
+  createdAt    DateTime @default(now())
+
+  recipient    User     @relation(fields: [recipientUid], references: [uid])
+}
+
+model FlashcardSet {
+  id        String   @id @default(uuid())
+  userId    String
+  topic     String
+  cards     Json
+  createdAt DateTime @default(now())
+
+  user      User     @relation(fields: [userId], references: [uid])
+}

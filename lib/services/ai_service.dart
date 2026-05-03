@@ -2,10 +2,12 @@ import 'dart:convert';
 import 'package:http/http.dart' as http;
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/foundation.dart';
 
 class AIService {
-  static const String _apiKey = 'AIzaSyCiMbOAsO8BC5Z1EjPL_iBxNOufedyV97w';
-  static const String _baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent';
+  static const String _apiKey = String.fromEnvironment('GEMINI_API_KEY', defaultValue: 'AIzaSyCQv3drD8PciUVDNKRCrOrGqT6z3LC2bWY');
+  static const String _model = 'gemini-2.0-flash';
+  static const String _baseUrl = 'https://generativelanguage.googleapis.com/v1beta/models/$_model:generateContent';
   
   final FirebaseFirestore _firestore = FirebaseFirestore.instance;
   User? get _currentUser => FirebaseAuth.instance.currentUser;
@@ -40,44 +42,37 @@ You have access to user profiles, study groups, and can help match study partner
   // Send a message to AI and get response
   Future<String> chat(String userMessage, {List<Map<String, String>>? conversationHistory}) async {
     try {
-      // Build conversation context
+      if (_apiKey.isEmpty) {
+        return 'AI is not configured yet. Set GEMINI_API_KEY using --dart-define and restart the app.';
+      }
+
+      // Build conversation contents
       List<Map<String, dynamic>> contents = [];
-      
-      // System context should be handled as a system instruction if possible, 
-      // but for simple chat we'll include it in the prompt or as a first message.
-      // Gemini 1.5 prefers "system_instruction" but we'll stick to contents for now for simplicity
-      // or use a clear user/model prefix if needed.
-      
-      // Add conversation history if provided
+
+      // Add conversation history if provided (exclude the current message — we add it below)
       if (conversationHistory != null) {
         for (var msg in conversationHistory) {
-          // Ensure role is either 'user' or 'model'
           String role = (msg['role'] == 'user') ? 'user' : 'model';
           contents.add({
             'role': role,
             'parts': [{'text': msg['content']}]
           });
         }
-      } else {
-         // If no history, add a small intro to guide the model
-         contents.add({
-          'role': 'user',
-          'parts': [{'text': 'System: $_systemContext\n\nUser: $userMessage'}]
-        });
       }
 
-      // If we added history, we need to add the current user message if it's not already there
-      if (conversationHistory != null && contents.isNotEmpty && contents.last['role'] != 'user') {
-          contents.add({
-            'role': 'user',
-            'parts': [{'text': userMessage}]
-          });
-      }
+      // Always append the current user message as the last entry
+      contents.add({
+        'role': 'user',
+        'parts': [{'text': userMessage}]
+      });
 
       final response = await http.post(
         Uri.parse('$_baseUrl?key=$_apiKey'),
         headers: {'Content-Type': 'application/json'},
         body: jsonEncode({
+          'systemInstruction': {
+            'parts': [{'text': _systemContext}]
+          },
           'contents': contents,
           'generationConfig': {
             'temperature': 0.7,
@@ -95,22 +90,22 @@ You have access to user profiles, study groups, and can help match study partner
         }
         return 'I apologize, but I couldn\'t generate a response. Please try again.';
       } else {
-        print('AI API Error: ${response.statusCode} - ${response.body}');
+        debugPrint('AI API Error: ${response.statusCode} - ${response.body}');
         return 'I\'m having trouble connecting right now. Please try again later.';
       }
     } catch (e) {
-      print('AI Service Error: $e');
+      debugPrint('AI Service Error: $e');
       return 'Sorry, I encountered an error. Please check your internet connection and try again.';
     }
   }
 
-  // Get all users for partner matching
-  Future<List<Map<String, dynamic>>> getAllUsers() async {
+  // Get all users for partner matching (capped to avoid large reads)
+  Future<List<Map<String, dynamic>>> getAllUsers({int limit = 100}) async {
     try {
-      final snapshot = await _firestore.collection('users').get();
+      final snapshot = await _firestore.collection('users').limit(limit).get();
       return snapshot.docs.map((doc) => {...doc.data(), 'uid': doc.id}).toList();
     } catch (e) {
-      print('Error fetching users: $e');
+      debugPrint('Error fetching users: $e');
       return [];
     }
   }
@@ -126,7 +121,7 @@ You have access to user profiles, study groups, and can help match study partner
       }
       return null;
     } catch (e) {
-      print('Error fetching user profile: $e');
+      debugPrint('Error fetching user profile: $e');
       return null;
     }
   }
@@ -194,7 +189,7 @@ Return ONLY a JSON array with the names of recommended partners in order of comp
           return matchedPartners.take(3).toList();
         }
       } catch (e) {
-        print('Error parsing AI partner response: $e');
+        debugPrint('Error parsing AI partner response: $e');
       }
       
       // Fallback: return users from same department/school
@@ -204,7 +199,7 @@ Return ONLY a JSON array with the names of recommended partners in order of comp
       ).take(3).toList();
       
     } catch (e) {
-      print('Error finding study partners: $e');
+      debugPrint('Error finding study partners: $e');
       return [];
     }
   }
@@ -224,6 +219,83 @@ Return ONLY a JSON array with the names of recommended partners in order of comp
     });
   }
 
+  // Generate flashcards from text or a topic
+  Future<List<Map<String, String>>> generateFlashcards(String content) async {
+    final topic = content.trim().isEmpty ? 'General Study Skills' : content.trim();
+
+    if (_apiKey.isEmpty) {
+      return _fallbackFlashcards(topic);
+    }
+
+    try {
+      final prompt = '''
+Generate 5-8 high-quality study flashcards based on the following content or topic: "$topic".
+Return ONLY a JSON array of objects with "question" and "answer" keys.
+Example format: [{"question": "What is...", "answer": "It is..."}]
+''';
+      final aiResponse = await chat(prompt);
+
+      // Strip markdown code fences the model sometimes wraps around JSON
+      final stripped = aiResponse
+          .replaceAll(RegExp(r'```json\s*', caseSensitive: false), '')
+          .replaceAll(RegExp(r'```\s*'), '')
+          .trim();
+
+      final jsonMatch = RegExp(r'\[.*?\]', dotAll: true).firstMatch(stripped);
+      if (jsonMatch != null) {
+        final List<dynamic> decoded = jsonDecode(jsonMatch.group(0)!);
+        final cards = decoded.map((item) => {
+          'question': item['question']?.toString() ?? '',
+          'answer': item['answer']?.toString() ?? '',
+        }).where((item) => item['question']!.trim().isNotEmpty && item['answer']!.trim().isNotEmpty).toList();
+
+        if (cards.isNotEmpty) {
+          return cards;
+        }
+      }
+      return _fallbackFlashcards(topic);
+    } catch (e) {
+      debugPrint('Error generating flashcards: $e');
+      return _fallbackFlashcards(topic);
+    }
+  }
+
+  List<Map<String, String>> _fallbackFlashcards(String topic) {
+    return <Map<String, String>>[
+      {
+        'question': 'What is the core idea behind $topic?',
+        'answer': 'Break $topic into smaller concepts, understand each one, then connect them together with examples.',
+      },
+      {
+        'question': 'How can I study $topic more effectively in one session?',
+        'answer': 'Use 25-5 focus blocks: 25 minutes active recall and 5 minutes review, repeated 3-4 times.',
+      },
+      {
+        'question': 'What is active recall and why is it useful for $topic?',
+        'answer': 'Active recall means testing yourself from memory. It strengthens long-term retention better than re-reading notes.',
+      },
+      {
+        'question': 'How does spaced repetition help with $topic?',
+        'answer': 'Reviewing material at increasing intervals helps transfer facts and concepts into long-term memory.',
+      },
+      {
+        'question': 'What is one quick way to check if I really understand $topic?',
+        'answer': 'Teach the concept in simple words to someone else or write a one-minute explanation without looking at notes.',
+      },
+    ];
+  }
+
+  // Get a fun icebreaker for study partners
+  Future<String> getStudyIcebreaker(String partnerName, String department) async {
+    try {
+      final prompt = 'Generate a short, friendly, and fun icebreaker message (1-2 sentences) for a student to send to their new study partner $partnerName who is also in the $department department. Make it specific to students and include a small academic-related joke or encouragement.';
+      return await chat(prompt);
+    } catch (e) {
+      debugPrint('Error getting icebreaker: $e');
+      return 'Hey $partnerName! Excited to study $department together. What is your favorite study spot on campus?';
+    }
+  }
+
   // Get current week identifier (for weekly suggestions)
   String _getWeekIdentifier() {
     final now = DateTime.now();
@@ -237,44 +309,63 @@ Return ONLY a JSON array with the names of recommended partners in order of comp
     if (currentUser == null) return false;
     
     final weekId = _getWeekIdentifier();
-    final snapshot = await _firestore
-        .collection('partner_suggestions')
-        .where('userId', isEqualTo: currentUser.uid)
-        .where('weekOf', isEqualTo: weekId)
-        .get();
-    
-    return snapshot.docs.isNotEmpty;
+    try {
+      final snapshot = await _firestore
+          .collection('partner_suggestions')
+          .where('userId', isEqualTo: currentUser.uid)
+          .where('weekOf', isEqualTo: weekId)
+          .get();
+      return snapshot.docs.isNotEmpty;
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return false;
+      rethrow;
+    }
   }
 
   // Get pending partner suggestions
   Future<List<Map<String, dynamic>>> getPendingSuggestions() async {
     final currentUser = _currentUser;
     if (currentUser == null) return [];
-    
-    final snapshot = await _firestore
-        .collection('partner_suggestions')
-        .where('userId', isEqualTo: currentUser.uid)
-        .where('status', isEqualTo: 'pending')
-        .orderBy('suggestedAt', descending: true)
-        .get();
-    
-    return snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList();
+
+    try {
+      final snapshot = await _firestore
+          .collection('partner_suggestions')
+          .where('userId', isEqualTo: currentUser.uid)
+          .where('status', isEqualTo: 'pending')
+          .orderBy('suggestedAt', descending: true)
+          .get();
+
+      return snapshot.docs.map((doc) => {...doc.data(), 'id': doc.id}).toList();
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return [];
+      rethrow;
+    }
   }
 
   // Accept partner suggestion
   Future<void> acceptPartnerSuggestion(String suggestionId) async {
-    await _firestore.collection('partner_suggestions').doc(suggestionId).update({
-      'status': 'accepted',
-      'respondedAt': FieldValue.serverTimestamp(),
-    });
+    try {
+      await _firestore.collection('partner_suggestions').doc(suggestionId).update({
+        'status': 'accepted',
+        'respondedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return;
+      rethrow;
+    }
   }
 
   // Decline partner suggestion
   Future<void> declinePartnerSuggestion(String suggestionId) async {
-    await _firestore.collection('partner_suggestions').doc(suggestionId).update({
-      'status': 'declined',
-      'respondedAt': FieldValue.serverTimestamp(),
-    });
+    try {
+      await _firestore.collection('partner_suggestions').doc(suggestionId).update({
+        'status': 'declined',
+        'respondedAt': FieldValue.serverTimestamp(),
+      });
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return;
+      rethrow;
+    }
   }
 
   // Get weekly partner suggestion (generates new one if needed)
@@ -306,9 +397,14 @@ Return ONLY a JSON array with the names of recommended partners in order of comp
   Future<void> saveLastSuggestionCheck() async {
     final currentUser = _currentUser;
     if (currentUser == null) return;
-    await _firestore.collection('user_settings').doc(currentUser.uid).set({
-      'last_suggestion_check': FieldValue.serverTimestamp(),
-    }, SetOptions(merge: true));
+    try {
+      await _firestore.collection('user_settings').doc(currentUser.uid).set({
+        'last_suggestion_check': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } on FirebaseException catch (e) {
+      if (e.code == 'permission-denied') return;
+      rethrow;
+    }
   }
 
   // Check if should show suggestion (once per app open per week)
@@ -328,9 +424,16 @@ Return ONLY a JSON array with the names of recommended partners in order of comp
       
       // Show suggestion if it's been more than 7 days
       return now.difference(lastCheck).inDays >= 7;
+    } on FirebaseException catch (e) {
+      if (e.code != 'permission-denied' && kDebugMode) {
+        debugPrint('Error checking suggestion time: $e');
+      }
+      return false;
     } catch (e) {
-      print('Error checking suggestion time: $e');
-      return true;
+      if (kDebugMode) {
+        debugPrint('Error checking suggestion time: $e');
+      }
+      return false;
     }
   }
 }
